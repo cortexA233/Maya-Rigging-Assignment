@@ -1,0 +1,15 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.8",
+  "Category": "Animation",
+  "Description": "Iron character rigging",
+  "Plugins": [
+    { "Name": "ControlRig", "Enabled": true },
+    { "Name": "IKRig", "Enabled": true },
+    { "Name": "GeometryProcessing", "Enabled": true },
+    { "Name": "ChaosCloth", "Enabled": true },
+    { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": ["Editor"] },
+    { "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": ["Editor"] },
+    { "Name": "SkeletalMeshModelingTools", "Enabled": true, "TargetAllowList": ["Editor"] }
+  ]
+}
