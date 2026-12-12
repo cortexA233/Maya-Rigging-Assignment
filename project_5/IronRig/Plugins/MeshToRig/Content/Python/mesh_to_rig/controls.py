@@ -1,0 +1,185 @@
+"""Generate a native ControlRigBlueprint with FK, optional two-bone IK and reverse solve."""
+
+import unreal as ue
+
+
+CENTER = ue.LinearColor(1, 0.62, 0.045, 1)
+LEFT = ue.LinearColor(0.03, 0.52, 1, 1)
+RIGHT = ue.LinearColor(1, 0.075, 0.035, 1)
+WORLD = ue.LinearColor(0.19, 1, 0.49, 1)
+
+
+def bone(name):
+    return ue.RigElementKey(type=ue.RigElementType.BONE, name=name)
+
+
+class Solve:
+    """Place a continuous execution chain, with read nodes above each operation."""
+
+    def __init__(self, graph, event, row):
+        self.graph = graph
+        self.x = 0
+        self.row = row
+        self.previous = self.node(event, 0)
+        self.x += 340
+
+    def node(self, unit, offset):
+        node = self.graph.add_unit_node_with_defaults(
+            unit.static_struct(), unit.export_text(), "Execute",
+            ue.Vector2D(self.x, self.row + offset), "", False)
+        if not node:
+            raise RuntimeError(f"Could not create {unit.static_struct().get_name()}")
+        return node
+
+    def link(self, source, output, target, pin):
+        a = source.find_pin(output).get_pin_path()
+        b = target.find_pin(pin).get_pin_path()
+        if not self.graph.add_link(a, b, False):
+            raise RuntimeError(f"Could not link {a} to {b}")
+
+    def append(self, unit):
+        node = self.node(unit, 0)
+        self.link(self.previous, "ExecuteContext", node, "ExecuteContext")
+        self.previous = node
+        self.x += 420
+        return node
+
+    def read(self, key):
+        getter = ue.RigUnit_GetTransform()
+        getter.item = key
+        return self.node(getter, -310)
+
+    def copy(self, source, target):
+        getter = self.read(source)
+        setter = ue.RigUnit_SetTransform()
+        setter.item = target
+        self.link(getter, "Transform", self.append(setter), "Value")
+
+    def visibility(self, controls, weight, comparison):
+        predicate = self.node(comparison, -320)
+        self.link(weight, "FloatValue", predicate, "A")
+        for key in controls:
+            visibility = ue.RigUnit_SetControlVisibility()
+            visibility.item = key
+            self.link(predicate, "Result", self.append(visibility), "bVisible")
+
+
+class RigBuilder:
+    def __init__(self, mesh, asset_path, span):
+        self.span = span
+        self.asset = ue.ControlRigBlueprintFactory.create_new_control_rig_asset(asset_path)
+        self.asset.set_auto_vm_recompile(False)
+        self.asset.set_preview_mesh(mesh)
+        self.hierarchy = self.asset.get_hierarchy()
+        self.controller = self.asset.get_hierarchy_controller()
+        self.controller.import_bones_from_skeletal_mesh(mesh, "")
+        graph = self.asset.get_controller()
+        self.forward = Solve(graph, ue.RigUnit_BeginExecution(), 0)
+        self.backward = Solve(graph, ue.RigUnit_InverseExecution(), 1450)
+
+    def rest(self, key):
+        return self.hierarchy.get_global_transform(key, True)
+
+    def control(self, name, parent, rest, color, shape, size, offset=(0, 0, 0)):
+        settings = ue.RigControlSettings()
+        settings.control_type = ue.RigControlType.EULER_TRANSFORM
+        settings.shape_name = shape + "_Thick"
+        settings.shape_color = color
+        zero = self.hierarchy.make_control_value_from_euler_transform(ue.EulerTransform(scale=[1, 1, 1]))
+        key = self.controller.add_control(name, parent, settings, zero, False)
+        if str(key.name) != name:
+            raise RuntimeError(f"Could not add control {name}")
+        local = rest.make_relative(self.rest(parent)) if parent != ue.RigElementKey() else rest
+        self.hierarchy.set_control_offset_transform(key, local, True)
+        # Normalized shapes in UE 5.8 are 10 cm across.
+        shape_transform = ue.Transform(location=offset, scale=[size / 10] * 3)
+        self.hierarchy.set_control_shape_transform(key, shape_transform, True)
+        return key
+
+    def fk(self, name, parent, color, shape, size, offset=(0, 0, 0)):
+        target = bone(name)
+        key = self.control(name + "_ctrl", parent, self.rest(target), color, shape, size, offset)
+        self.forward.copy(key, target)
+        self.backward.copy(target, key)
+        return key
+
+    def ik_weight(self, name):
+        settings = ue.RigControlSettings()
+        settings.control_type = ue.RigControlType.FLOAT
+        settings.animation_type = ue.RigControlAnimationType.ANIMATION_CHANNEL
+        settings.shape_visible = False
+        settings.minimum_value = self.hierarchy.make_control_value_from_float(0)
+        settings.maximum_value = self.hierarchy.make_control_value_from_float(1)
+        settings.limit_enabled = [ue.RigControlLimitEnabled(True, True)]
+        key = self.controller.add_control(name, self.root, settings, settings.maximum_value, False)
+        getter = ue.RigUnit_GetControlFloat()
+        getter.control = key.name
+        # Baking a pose to controls captures the exact FK rotations, including twist.
+        setter = ue.RigUnit_SetControlFloat()
+        setter.control = key.name
+        setter.float_value = 0
+        self.backward.append(setter)
+        return self.forward.node(getter, -550)
+
+    def limb(self, limb, pole_position, controls, color):
+        end = bone(limb.end)
+        goal = self.control(limb.end + "_ik_ctrl", self.root, self.rest(end),
+                            color, "Box", self.span * 0.085)
+        pole = self.control(limb.bend + "_pole_ctrl", self.root,
+                            ue.Transform(location=pole_position), color, "Diamond", self.span * 0.043)
+        weight = self.ik_weight(limb.end + "_ik")
+        effector = self.forward.read(goal)
+        ik = ue.RigUnit_TwoBoneIKSimplePerItem()
+        ik.item_a = bone(limb.start)
+        ik.item_b = bone(limb.bend)
+        ik.effector_item = end
+        ik.primary_axis = ue.Vector(1, 0, 0)
+        ik.secondary_axis = ue.Vector(0, 0, 1)
+        ik.pole_vector_kind = ue.ControlRigVectorKind.LOCATION
+        ik.pole_vector = ue.Vector(0, 0, 0)
+        ik.pole_vector_space = pole
+        ik.enable_stretch = False
+        solver = self.forward.append(ik)
+        self.forward.link(effector, "Transform", solver, "Effector")
+        self.forward.link(weight, "FloatValue", solver, "Weight")
+        self.backward.copy(end, goal)
+        fk = [controls[name] for name in (limb.start, limb.bend, limb.end)]
+        self.forward.visibility(fk, weight, ue.RigVMFunction_MathFloatLess(b=1.0))
+        self.forward.visibility([goal, pole], weight, ue.RigVMFunction_MathFloatGreater(b=0.0))
+
+    def build(self, guides, poles, ground):
+        self.root = self.fk("root", ue.RigElementKey(), WORLD, "Octagon", self.span * 0.43, ground)
+        controls = {"root": self.root}
+        tips = {limb.end: limb for limb in guides.limbs}
+        segments = {name for limb in guides.limbs for name in (limb.start, limb.bend, limb.end)}
+        for name, parent in guides.parents.items():
+            # Controls beyond a solved chain (e.g. toes) follow the result of both modes.
+            space = bone(parent) if parent in tips else controls[parent]
+            color = LEFT if name.endswith("_l") else RIGHT if name.endswith("_r") else CENTER
+            if name in segments or not segments:
+                shape = "Sphere"
+                size = self.span * 0.061
+                if not segments:
+                    size = min(size, self.span * 0.76 / len(guides.positions))
+            elif name in {"pelvis", "chest", "spine_02", "head"}:
+                shape = "Circle"
+                size = self.span * 0.21
+            else:
+                shape = "Circle"
+                size = self.span * 0.093
+            controls[name] = self.fk(name, space, color, shape, size)
+            if name in tips:
+                self.limb(tips[name], poles[name], controls, color)
+        self.asset.set_auto_vm_recompile(True)
+        self.asset.recompile_vm()
+        ue.BlueprintEditorLibrary.compile_blueprint(self.asset)
+        instance = self.asset.create_control_rig()
+        if not instance or not instance.supports_backwards_solve() or not instance.execute("Forwards Solve"):
+            raise RuntimeError("Generated rig could not run both solve directions.")
+        hierarchy = instance.get_hierarchy()
+        for name in guides.positions:
+            rest = self.rest(bone(name))
+            pose = hierarchy.get_global_transform(bone(name))
+            if (pose.translation - rest.translation).length() > self.span * 0.001:
+                raise RuntimeError(f"{name} moved in the rest pose. Check the IK guides.")
+        return self.asset
