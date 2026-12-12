@@ -3,7 +3,8 @@
 import traceback
 import unreal as ue
 
-from . import PROFILES, fit, generate
+from . import fit, generate
+from .menus import install_menu
 
 
 @ue.uenum()
@@ -177,7 +178,7 @@ def choose(profile):
         except Exception:
             clear_preview()
             raise
-        ue.EditorDialog.show_message("Mesh to Rig", "在视口移动关节球。调整后选 Tools → Mesh to Rig → Build from Guides。"
+        ue.EditorDialog.show_message("Mesh to Rig", "在视口移动关节球。调整后在顶部工具栏选 Mesh to Rig → Build from Guides。"
                                      "放弃本次调整可选 Clear Guides。", ue.AppMsgType.OK)
     else:
         create(options.source, None, skin, options.output, profile, facing, segments)
@@ -196,27 +197,3 @@ def run(action, profile=None):
     except Exception as error:
         ue.log_error(traceback.format_exc())
         ue.EditorDialog.show_message("Mesh to Rig", str(error), ue.AppMsgType.OK)
-
-
-def install_menu():
-    menus = ue.ToolMenus.get()
-    menus.unregister_owner_by_name("MeshToRig")
-    tools = menus.extend_menu("LevelEditor.MainMenu.Tools")
-    menu = tools.add_sub_menu("MeshToRig", "MeshToRig", "MeshToRig", "Mesh to Rig",
-                              "从静态网格体生成原生 Control Rig")
-    menu.add_section("Fit", "Static Mesh")
-    menu.add_section("Guides", "Guide Preview")
-
-    def entry(section, name, label, hint, action, profile=None):
-        item = ue.ToolMenuEntry(name=name, type=ue.MultiBlockType.MENU_ENTRY)
-        item.set_label(label)
-        item.set_tool_tip(hint)
-        item.set_string_command(ue.ToolMenuStringCommandType.PYTHON, "",
-                                f"import mesh_to_rig.editor as mtr; mtr.run({action!r}, {profile!r})")
-        menu.add_menu_entry(section, item)
-
-    for i, name in enumerate(PROFILES):
-        entry("Fit", f"Fit{i}", name + "…", "选择模型、朝向和蒙皮方式", "fit", name)
-    entry("Guides", "Build", "Build from Guides", "用调整后的关节生成骨架、蒙皮和控制器", "build")
-    entry("Guides", "Clear", "Clear Guides", "关闭临时预览并恢复视角", "clear")
-    menus.refresh_all_widgets()
