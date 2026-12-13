@@ -83,8 +83,14 @@ def run(preview, action):
     if action == "undo":
         preview.undo()
         return
+    if action == "redo":
+        preview.redo()
+        return
     if action == "toggle":
         preview.toggle_mesh()
+        return
+    if action == "parts":
+        preview.toggle_parts()
         return
     tree = preview.read()
     if action == "save":
@@ -98,7 +104,17 @@ def run(preview, action):
             ue.log(f"Mesh to Rig: saved {path}")
         return
     selected = selected_guide(preview, required=action != "add")
-    if action in ("add", "modify"):
+    if action == "branch":
+        preview.actors.set_selected_level_actors([preview.markers[n] for n in editing.branch(tree, selected)])
+    elif action == "insert":
+        side = selected[-2:] if selected.endswith(("_l", "_r")) else ""
+        prefix = selected.removesuffix(side)
+        i = 1
+        while f"{prefix}_mid{i}{side}" in tree.parents:
+            i += 1
+        name = f"{prefix}_mid{i}{side}"
+        preview.apply(editing.insert_parent(tree, selected, name), name)
+    elif action in ("add", "modify"):
         add = action == "add"
         options = MeshRigGuideSettings()
         options.joint = "new_joint" if add else selected

@@ -44,6 +44,8 @@ def populate(menu):
 
 
 GUIDE_ACTIONS = [
+    ("parts", ui_text("Show / Hide Parts", "显示 / 隐藏部件"),
+     ui_text("Inspect connected mesh parts in the viewport.", "在视口中检查连通网格部件。")),
     ("toggle", ui_text("Show / Hide Mesh", "显示 / 隐藏模型"),
      ui_text("Toggle the wireframe while keeping the guide skeleton visible.", "切换线框显示，保留引导骨架。")),
     ("modify", ui_text("Edit Selected Guide…", "编辑所选关节…"),
@@ -52,6 +54,10 @@ GUIDE_ACTIONS = [
      ui_text("Use the selected guide as parent, or root if none.", "新关节挂在所选关节下，无选择时挂在 root 下。")),
     ("duplicate", ui_text("Duplicate Branch", "复制分支"),
      ui_text("Copy a joint with its children and move the copy up.", "复制此关节和所有子关节并向上偏移。")),
+    ("branch", ui_text("Select Branch", "选中整个分支"),
+     ui_text("Select this joint and its descendants for a group move.", "选中此关节及后代，便于整体移动。")),
+    ("insert", ui_text("Insert Parent Guide", "插入父关节"),
+     ui_text("Split the selected guide's incoming FK link at its midpoint.", "在所选关节与父关节之间的 FK 连线中点插入关节。")),
     ("mirror", ui_text("Mirror Branch", "镜像分支"),
      ui_text("Mirror _l and _r across the mesh center. Update matching joints.", "按模型中心镜像，更新已有的对侧关节。")),
     ("delete", ui_text("Delete Branch…", "删除分支…"),
@@ -60,6 +66,8 @@ GUIDE_ACTIONS = [
      ui_text("Undo a menu edit. Use Ctrl+Z for viewport drags.", "撤销菜单操作。视口移动请使用 Ctrl+Z。")),
     ("save", ui_text("Save as Profile…", "另存为模板…"),
      ui_text("Save a new project profile and refresh the menu.", "保存为新工程模板并刷新菜单。")),
+    ("redo", ui_text("Redo Guide Edit", "重做关节编辑"),
+     ui_text("Reapply the last undone guide edit.", "重新应用上次撤销的关节操作。")),
 ]
 
 

@@ -8,6 +8,7 @@ from . import fit, generate
 from . import guide_editor
 from .binding import read_mesh
 from .guides import bounds
+from .topology import Topology
 from .localization import ui_text
 from .menus import install_menu
 
@@ -56,6 +57,9 @@ class Preview:
         self.endpoints = {}
         self.mesh_visible = True
         self.history = []
+        self.future = []
+        self.parts = {}
+        self.topology = None
         self.model = None
         self.tick = None
         self.actors = ue.get_editor_subsystem(ue.EditorActorSubsystem)
@@ -86,7 +90,8 @@ class Preview:
         self.cylinder = ue.load_asset("/Engine/BasicShapes/Cylinder")
         self.colors = {axis: ue.load_asset("/Engine/EditorMaterials/WidgetMaterial_" + axis)
                        for axis in "XYZ"}
-        self.low, self.high = bounds(read_mesh(self.source)[1])
+        _, self.points, self.faces = read_mesh(self.source)
+        self.low, self.high = bounds(self.points)
         self.sync(self.guides)
         direction = {"+X": (1, 0, 0), "-X": (-1, 0, 0), "+Y": (0, 1, 0),
                      "-Y": (0, -1, 0), "+Z": (1, 0, 0), "-Z": (1, 0, 0)}[self.facing]
@@ -140,20 +145,77 @@ class Preview:
         self.actors.set_selected_level_actors([self.markers[selected]] if selected in self.markers else [])
 
     def toggle_mesh(self):
+        self.clear_parts()
         self.mesh_visible = not self.mesh_visible
         self.model.static_mesh_component.set_visibility(self.mesh_visible, False)
+
+    def clear_parts(self):
+        if not self.parts:
+            return
+        for actor in self.parts.values():
+            if ue.SystemLibrary.is_valid(actor):
+                self.actors.destroy_actor(actor)
+        self.parts.clear()
+        if ue.SystemLibrary.is_valid(self.model):
+            self.model.static_mesh_component.set_visibility(self.mesh_visible, False)
+
+    def toggle_parts(self):
+        if self.parts:
+            self.clear_parts()
+            return
+        if self.topology is None:
+            self.topology = Topology(self.points, self.faces)
+        pieces = [p for p in self.topology.parts if p.faces]
+        if len(pieces) > 256:
+            raise ValueError(ui_text("Part preview supports up to 256 connected parts.",
+                                     "部件预览最多支持 256 个连通部件。"))
+        if len(set(p.key for p in pieces)) != len(pieces):
+            raise ValueError("Overlapping duplicate parts have the same geometry. Separate them first.")
+        self.model.static_mesh_component.set_visibility(False, False)
+        try:
+            for i, part in enumerate(pieces):
+                actor = self.actors.spawn_actor_from_class(ue.DynamicMeshActor, self.origin, transient=True)
+                if not actor:
+                    raise RuntimeError("Could not create a mesh part preview.")
+                self.parts[part.key] = actor
+                actor.set_actor_hidden_in_game(True)
+                actor.set_actor_enable_collision(False)
+                actor.set_actor_label(f"Part {i+1:03d}  {part.key}", False)
+                component = actor.dynamic_mesh_component
+                ids = {v: j for j, v in enumerate(part.vertices)}
+                buffers = ue.GeometryScriptSimpleMeshBuffers()
+                buffers.vertices = [ue.Vector(*self.points[v]) for v in part.vertices]
+                buffers.triangles = [ue.IntVector(*(ids[v] for v in face)) for face in part.faces]
+                ue.GeometryScript_MeshEdits.append_buffers_to_mesh(component.get_dynamic_mesh(), buffers)
+                component.set_material(0, self.colors["XYZ"[i % 3]])
+            self.actors.set_selected_level_actors([])
+        except Exception:
+            self.clear_parts()
+            self.model.static_mesh_component.set_visibility(self.mesh_visible, False)
+            raise
 
     def apply(self, tree, selected=None):
         tree.validate()
         previous = deepcopy(self.guides)
         self.sync(tree, selected)
         self.history = self.history[-19:] + [previous]
+        self.future.clear()
 
     def undo(self):
         if not self.history:
             raise ValueError(ui_text("No guide edit to undo.", "没有可撤销的关节编辑。"))
+        previous = deepcopy(self.read())
         self.sync(self.history[-1])
         self.history.pop()
+        self.future.append(previous)
+
+    def redo(self):
+        if not self.future:
+            raise ValueError(ui_text("No guide edit to redo.", "没有可重做的关节编辑。"))
+        previous = deepcopy(self.read())
+        self.sync(self.future[-1])
+        self.future.pop()
+        self.history.append(previous)
 
     def draw(self, delta):
         if not ue.SystemLibrary.is_valid(self.model):
@@ -194,6 +256,7 @@ class Preview:
 
     def clear(self):
         self.stop_drawing()
+        self.clear_parts()
         if self.camera and ue.SystemLibrary.is_valid(self.model):
             self.editor.set_level_viewport_camera_info(*self.camera)
         for actor in [*self.links.values(), *self.markers.values(), self.model]:

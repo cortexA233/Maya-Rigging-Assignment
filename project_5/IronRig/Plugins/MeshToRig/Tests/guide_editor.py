@@ -26,6 +26,17 @@ def test():
         view.show()
         assert len(view.markers) == 21
         assert len(view.links) == 20
+        guide_editor.run(view, "parts")
+        parts = list(view.parts.values())
+        assert len(parts) > 6
+        assert sum(a.dynamic_mesh_component.get_dynamic_mesh().get_triangle_count()
+                   for a in parts) == len(view.faces)
+        guide_editor.run(view, "parts")
+        assert all(not ue.SystemLibrary.is_valid(a) for a in parts)
+        view.actors.set_selected_level_actors([view.markers["hip_01_l"]])
+        guide_editor.run(view, "branch")
+        assert set(view.actors.get_selected_level_actors()) == {
+            view.markers[n] for n in ("hip_01_l", "knee_01_l", "foot_01_l")}
         guide_editor.run(view, "toggle")
         assert not view.model.static_mesh_component.is_visible()
         assert view.links["knee_01_l"].static_mesh_component.is_visible()
@@ -44,6 +55,13 @@ def test():
         assert len(view.read().limbs) == 7 and len(view.markers) == 24
         guide_editor.run(view, "undo")
         assert len(view.read().limbs) == 6 and len(view.markers) == 21
+        guide_editor.run(view, "redo")
+        assert len(view.read().limbs) == 7
+        guide_editor.run(view, "undo")
+        view.apply(editing.insert_parent(view.read(), "head", "neck"))
+        assert view.read().parents["head"] == "neck"
+        assert view.read().parents["neck"] == "thorax"
+        guide_editor.run(view, "undo")
         # Edit via the same settings UObject used by the modal, without opening a blocking dialog.
         options = guide_editor.MeshRigGuideSettings()
         options.joint, options.parent_joint = "antenna_l", "head"

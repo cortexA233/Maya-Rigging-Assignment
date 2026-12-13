@@ -56,6 +56,18 @@ def set_joint(tree, selected, name, parent, point, module=None):
     return ordered(candidate)
 
 
+def insert_parent(tree, selected, name):
+    parent = tree.parents[selected]
+    if parent == "root":
+        raise ValueError("Select a link between two guides.")
+    if any(selected in (l.bend, l.end) for l in tree.limbs):
+        raise ValueError("Switch the IK end to FK before splitting a solved link.")
+    result = deepcopy(tree)
+    result.joint(name, parent, midpoint(tree.positions[parent], tree.positions[selected]))
+    result.parents[selected] = name
+    return ordered(result)
+
+
 def remove_branch(tree, selected):
     names = set(branch(tree, selected))
     candidate = deepcopy(tree)
