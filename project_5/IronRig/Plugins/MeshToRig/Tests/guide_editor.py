@@ -25,12 +25,20 @@ def test():
     try:
         view.show()
         assert len(view.markers) == 21
+        assert len(view.links) == 20
+        guide_editor.run(view, "toggle")
+        assert not view.model.static_mesh_component.is_visible()
+        assert view.links["knee_01_l"].static_mesh_component.is_visible()
+        guide_editor.run(view, "toggle")
         assert ue.AppMsgType.YES_NO and ue.AppReturnType.YES
         actor = view.markers["hip_01_l"]
         view.actors.set_selected_level_actors([actor])
         actor.set_actor_location(actor.get_actor_location() + ue.Vector(0, -2, 1), False, True)
         assert guide_editor.selected_guide(view) == "hip_01_l"
         guide_editor.run(view, "mirror")
+        link_center = view.links["knee_01_l"].get_actor_location()
+        expected = (actor.get_actor_location() + view.markers["knee_01_l"].get_actor_location()) * 0.5
+        assert (link_center - expected).length() < 0.01
         assert dist(view.read().positions["hip_01_r"], (32, 18, 41)) < 0.01
         guide_editor.run(view, "duplicate")
         assert len(view.read().limbs) == 7 and len(view.markers) == 24
@@ -69,6 +77,7 @@ def test():
         view.clear()
     assert view.tick is None and not ue.SystemLibrary.is_valid(view.model)
     assert not any(ue.SystemLibrary.is_valid(a) for a in view.markers.values())
+    assert not any(ue.SystemLibrary.is_valid(a) for a in view.links.values())
     ue.log("MTRTEST EDITOR PASS")
 
 

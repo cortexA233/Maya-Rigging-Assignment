@@ -83,6 +83,9 @@ def run(preview, action):
     if action == "undo":
         preview.undo()
         return
+    if action == "toggle":
+        preview.toggle_mesh()
+        return
     tree = preview.read()
     if action == "save":
         options = MeshRigSaveSettings()

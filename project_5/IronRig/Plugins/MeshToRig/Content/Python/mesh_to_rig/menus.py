@@ -44,6 +44,8 @@ def populate(menu):
 
 
 GUIDE_ACTIONS = [
+    ("toggle", ui_text("Show / Hide Mesh", "显示 / 隐藏模型"),
+     ui_text("Toggle the wireframe while keeping the guide skeleton visible.", "切换线框显示，保留引导骨架。")),
     ("modify", ui_text("Edit Selected Guide…", "编辑所选关节…"),
      ui_text("Edit a guide, its parent, rig label and attributes.", "修改关节、父级、绑定标签和属性。")),
     ("add", ui_text("Add Child…", "添加子关节…"),

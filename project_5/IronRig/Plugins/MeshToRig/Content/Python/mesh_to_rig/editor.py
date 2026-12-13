@@ -52,6 +52,9 @@ class Preview:
         self.output = output
         self.facing = facing
         self.markers = {}
+        self.links = {}
+        self.endpoints = {}
+        self.mesh_visible = True
         self.history = []
         self.model = None
         self.tick = None
@@ -75,11 +78,12 @@ class Preview:
     def show(self):
         mesh_bounds = self.source.get_bounds()
         self.span = 2 * max(mesh_bounds.box_extent.to_tuple())
-        center = ue.Vector(0, 0, max(3000, self.span * 3))
+        center = ue.Vector(30000, 0, max(3000, self.span * 3))
         self.origin = center - mesh_bounds.origin
         wire = ue.load_asset("/Engine/EngineDebugMaterials/WireframeMaterial")
         self.model = self.spawn(self.source, self.origin, "Preview", wire)
         self.sphere = ue.load_asset("/Engine/BasicShapes/Sphere")
+        self.cylinder = ue.load_asset("/Engine/BasicShapes/Cylinder")
         self.colors = {axis: ue.load_asset("/Engine/EditorMaterials/WidgetMaterial_" + axis)
                        for axis in "XYZ"}
         self.low, self.high = bounds(read_mesh(self.source)[1])
@@ -104,7 +108,7 @@ class Preview:
                 color = "Z" if name.endswith("_l") else "X" if name.endswith("_r") else "Y"
                 actor = self.spawn(self.sphere, self.origin + ue.Vector(*position), name, self.colors[color])
                 created[name] = actor
-                actor.set_actor_scale3d(ue.Vector(1, 1, 1) * (self.span * 0.025 / 100))
+                actor.set_actor_scale3d(ue.Vector(1, 1, 1) * (self.span * 0.04 / 100))
         except Exception:
             for actor in created.values():
                 self.actors.destroy_actor(actor)
@@ -117,7 +121,27 @@ class Preview:
         for name, point in tree.positions.items():
             self.markers[name].set_actor_location(self.origin + ue.Vector(*point), False, True)
         self.guides = tree
+        # Debug lines can disappear in editor-only worlds. Use transient connectors
+        # grouped under the wireframe actor, leaving selectable joint handles at the top.
+        wanted = {n for n, p in tree.parents.items() if p != "root"}
+        for name in set(self.links) - wanted:
+            link = self.links.pop(name)
+            self.endpoints.pop(name, None)
+            if ue.SystemLibrary.is_valid(link):
+                self.actors.destroy_actor(link)
+        keep = ue.AttachmentRule.KEEP_WORLD
+        for name in wanted:
+            if name not in self.links or not ue.SystemLibrary.is_valid(self.links[name]):
+                link = self.spawn(self.cylinder, self.origin, "Link " + name, self.colors["Y"])
+                self.links[name] = link
+                self.endpoints.pop(name, None)
+                link.attach_to_actor(self.model, "", keep, keep, keep, False)
+        self.draw(0)
         self.actors.set_selected_level_actors([self.markers[selected]] if selected in self.markers else [])
+
+    def toggle_mesh(self):
+        self.mesh_visible = not self.mesh_visible
+        self.model.static_mesh_component.set_visibility(self.mesh_visible, False)
 
     def apply(self, tree, selected=None):
         tree.validate()
@@ -138,10 +162,19 @@ class Preview:
         for name, parent in self.guides.parents.items():
             if parent == "root":
                 continue
-            a, b = self.markers[name], self.markers[parent]
-            if ue.SystemLibrary.is_valid(a) and ue.SystemLibrary.is_valid(b):
-                ue.SystemLibrary.draw_debug_line(self.model, a.get_actor_location(), b.get_actor_location(),
-                                                 ue.LinearColor(1, 0.63, 0.04), 0.0, self.span * 0.002)
+            a, b, link = self.markers[name], self.markers[parent], self.links[name]
+            if not all(ue.SystemLibrary.is_valid(item) for item in (a, b, link)):
+                continue
+            start, end = a.get_actor_location(), b.get_actor_location()
+            points = (start.to_tuple(), end.to_tuple())
+            if self.endpoints.get(name) == points:
+                continue
+            self.endpoints[name] = points
+            axis = end - start
+            radius = self.span * 0.007 / 100
+            link.set_actor_transform(ue.Transform(location=(start + end) * 0.5,
+                                                  rotation=ue.MathLibrary.make_rot_from_z(axis),
+                                                  scale=(radius, radius, axis.length() / 100)), False, True)
 
     def read(self):
         if not ue.SystemLibrary.is_valid(self.model):
@@ -163,7 +196,7 @@ class Preview:
         self.stop_drawing()
         if self.camera and ue.SystemLibrary.is_valid(self.model):
             self.editor.set_level_viewport_camera_info(*self.camera)
-        for actor in [*self.markers.values(), self.model]:
+        for actor in [*self.links.values(), *self.markers.values(), self.model]:
             if actor and ue.SystemLibrary.is_valid(actor):
                 self.actors.destroy_actor(actor)
 

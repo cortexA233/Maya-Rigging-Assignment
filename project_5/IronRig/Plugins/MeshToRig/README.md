@@ -52,7 +52,7 @@ Start any profile with **Review Joint Guides** enabled. **Custom** starts with j
 3. **Delete Branch** removes the whole subtree after confirmation. Keep at least two joints. **Undo Guide Edit** restores up to 20 previous menu edits. Use Ctrl+Z for ordinary viewport moves. Cycles, duplicate names and broken IK chains are rejected.
 4. **Save as Profile** writes a new JSON file to the project's `Config/MeshToRig` directory and refreshes the menu. Choose a new name for each revision. **Clear Guides** ends the preview. Fit the saved profile to another similar mesh with the same forward direction, or choose **Build from Guides** to generate assets directly.
 
-Saved positions scale with the mesh bounds. Moving a guide changes its own pivot. Children keep their mesh positions. The menu operates on temporary guides, so use **Delete Branch** instead of deleting actors from the Outliner.
+Use **Show / Hide Mesh** to inspect the skeleton without the wireframe. Move the colored spheres. The green links follow them automatically. Saved positions scale with the mesh bounds. Moving a guide changes its own pivot. Children keep their mesh positions. The menu operates on temporary guides, so use **Delete Branch** instead of deleting actors from the Outliner.
 
 ## Build controls with labels and attributes
 
