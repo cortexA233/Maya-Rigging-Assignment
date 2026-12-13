@@ -1,6 +1,7 @@
 """Built-in fits. Register additional fitters with register_profile(name, function)."""
 
 import json
+from copy import deepcopy
 from math import dist, isfinite
 
 from .guides import Guides, bounds, midpoint
@@ -26,7 +27,7 @@ def load_profile(path):
         for joint, parent, point in data["joints"]:
             # Saved guide edits may extend past the mesh, for example a tail tip.
             if len(point) != 3 or not all(isinstance(x, (int, float)) and isfinite(x)
-                                         and (data.get("version") == 2 or 0 <= x <= 1) for x in point):
+                                         and (data.get("version") in (2, 3) or 0 <= x <= 1) for x in point):
                 raise ValueError(f"{joint} needs three valid normalized coordinates.")
             location = [a + t * span for a, t, span in zip(surface.low, point, surface.size)]
             guides.joint(joint, parent, location)
@@ -45,6 +46,16 @@ def load_profile(path):
                     raise ValueError("Expected a positive reference_span.")
                 module["radius_cm"] = float(module.get("radius_cm", 0)) * max(surface.size) / span
             guides.modules[joint] = module
+        guides.skin_rules = deepcopy(data.get("skin_rules", {}))
+        guides.part_owners = deepcopy(data.get("part_owners", {}))
+        guides.validate()
+        if "reference_span" in data and guides.skin_rules:
+            span = data["reference_span"]
+            if not isinstance(span, (float, int)) or not isfinite(span) or span <= 0:
+                raise ValueError("Expected a positive reference_span.")
+            for rule in guides.skin_rules.values():
+                if "blend_distance" in rule:
+                    rule["blend_distance"] *= max(surface.size) / span
         return guides
 
     if not isinstance(data, dict) or not isinstance(data.get("joints"), list):

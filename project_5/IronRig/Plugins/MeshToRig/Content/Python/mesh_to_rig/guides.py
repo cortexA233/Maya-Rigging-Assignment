@@ -5,6 +5,7 @@ from math import dist, isfinite
 import re
 
 from .modules import resolve_limbs
+from .rules import validate_rules
 
 
 def midpoint(a, b):
@@ -25,6 +26,8 @@ class Guides:
     parents: dict = field(default_factory=dict)
     modules: dict = field(default_factory=dict)
     axes: tuple = (1, 2, 3)
+    skin_rules: dict = field(default_factory=dict)
+    part_owners: dict = field(default_factory=dict)
 
     @property
     def limbs(self):
@@ -54,6 +57,7 @@ class Guides:
         self.label(end, "TwoBoneIK", pole=tuple(pole))
 
     def validate(self):
+        validate_rules(self)
         if len(self.positions) < 2:
             raise ValueError("A profile needs at least two joints.")
         for name, point in self.positions.items():

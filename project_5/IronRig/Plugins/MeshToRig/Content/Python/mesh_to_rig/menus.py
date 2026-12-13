@@ -46,6 +46,12 @@ def populate(menu):
 GUIDE_ACTIONS = [
     ("parts", ui_text("Show / Hide Parts", "显示 / 隐藏部件"),
      ui_text("Inspect connected mesh parts in the viewport.", "在视口中检查连通网格部件。")),
+    ("assign", ui_text("Assign Parts to Guide", "指定部件所属关节"),
+     ui_text("Select parts and one guide. Assignments are stored in the profile.", "多选部件和一个引导关节，归属会随模板保存。")),
+    ("unassign", ui_text("Clear Part Assignment", "清除部件归属"),
+     ui_text("Return selected parts to automatic binding.", "让所选部件恢复自动绑定。")),
+    ("skin", ui_text("Edit Skin Rules…", "编辑蒙皮规则…"),
+     ui_text("Edit the selected guide's skinning region, owner and weights.", "设置所选关节的区域、归属和权重限制。")),
     ("toggle", ui_text("Show / Hide Mesh", "显示 / 隐藏模型"),
      ui_text("Toggle the wireframe while keeping the guide skeleton visible.", "切换线框显示，保留引导骨架。")),
     ("modify", ui_text("Edit Selected Guide…", "编辑所选关节…"),

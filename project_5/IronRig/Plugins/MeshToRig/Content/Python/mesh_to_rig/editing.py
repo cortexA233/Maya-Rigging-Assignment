@@ -19,7 +19,8 @@ def branch(tree, start):
 
 def ordered(tree):
     """Reorder parents before children after reparenting. Reject cycles and broken IK."""
-    result = Guides(modules=deepcopy(tree.modules), axes=tree.axes)
+    result = Guides(modules=deepcopy(tree.modules), axes=tree.axes,
+                    skin_rules=deepcopy(tree.skin_rules), part_owners=dict(tree.part_owners))
     pending = dict(tree.parents)
     while pending:
         count = len(pending)
@@ -30,6 +31,36 @@ def ordered(tree):
         if len(pending) == count:
             raise ValueError(f"Missing parent or cycle at {next(iter(pending))}.")
     result.validate()
+    return result
+
+
+def set_skin(tree, selected, rule):
+    result = deepcopy(tree)
+    if rule:
+        result.skin_rules[selected] = deepcopy(rule)
+    else:
+        result.skin_rules.pop(selected, None)
+    result.validate()
+    return result
+
+
+def assign_parts(tree, keys, owner):
+    result = deepcopy(tree)
+    for key in keys:
+        if owner is None:
+            result.part_owners.pop(key, None)
+        else:
+            result.part_owners[key] = owner
+    result.validate()
+    return result
+
+
+def remap_rule(rule, rename):
+    result = deepcopy(rule)
+    if "owner" in result:
+        result["owner"] = rename(result["owner"])
+    if "exclude" in result:
+        result["exclude"] = [rename(n) for n in result["exclude"]]
     return result
 
 
@@ -51,6 +82,8 @@ def set_joint(tree, selected, name, parent, point, module=None):
         if parent != tree.parents[selected] and any(selected in (l.bend, l.end) for l in tree.limbs):
             raise ValueError("Change the IK end label to FK before reparenting this joint.")
         candidate.modules = {rename(k): v for k, v in candidate.modules.items()}
+        candidate.skin_rules = {rename(k): remap_rule(v, rename) for k, v in tree.skin_rules.items()}
+        candidate.part_owners = {k: rename(v) for k, v in tree.part_owners.items()}
     if module is not None:
         candidate.modules[name] = dict(module)
     return ordered(candidate)
@@ -74,6 +107,8 @@ def remove_branch(tree, selected):
     for name in names:
         del candidate.positions[name], candidate.parents[name]
         candidate.modules.pop(name, None)
+        candidate.skin_rules.pop(name, None)
+    candidate.part_owners = {k: v for k, v in tree.part_owners.items() if v not in names}
     return ordered(candidate)
 
 
@@ -118,6 +153,10 @@ def copy_branch(tree, selected, facing, low, high, mirror=False):
         else:
             candidate.joint(target, parent, position)
     for name, target in mapping.items():
+        if name in tree.skin_rules:
+            def rename(n):
+                return mapping.get(n, opposite(n) if mirror and opposite(n) in candidate.parents else n)
+            candidate.skin_rules[target] = remap_rule(tree.skin_rules[name], rename)
         module = deepcopy(tree.modules.get(name, {"label": "FK"}))
         if module["label"] == "TwoBoneIK":
             if tree.parents[tree.parents[name]] not in mapping and target not in tree.parents:
@@ -144,9 +183,10 @@ def profile_data(tree, facing, low, high):
     for module in modules.values():
         if module["label"] == "TwoBoneIK":
             module["pole"] = orient(module.get("pole", (0, 0, 1)), inverse)
-    return {"version": 2, "reference_span": max(h - l for l, h in zip(low, high)),
+    return {"version": 3, "reference_span": max(h - l for l, h in zip(low, high)),
             "joints": [[n, p, normalize(tree.positions[n])] for n, p in tree.parents.items()],
-            "modules": modules}
+            "modules": modules, "skin_rules": deepcopy(tree.skin_rules),
+            "part_owners": dict(tree.part_owners)}
 
 
 def save_profile(directory, name, data):

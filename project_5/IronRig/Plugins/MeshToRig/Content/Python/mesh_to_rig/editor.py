@@ -126,6 +126,7 @@ class Preview:
         for name, point in tree.positions.items():
             self.markers[name].set_actor_location(self.origin + ue.Vector(*point), False, True)
         self.guides = tree
+        self.refresh_parts()
         # Debug lines can disappear in editor-only worlds. Use transient connectors
         # grouped under the wireframe actor, leaving selectable joint handles at the top.
         wanted = {n for n, p in tree.parents.items() if p != "root"}
@@ -148,6 +149,12 @@ class Preview:
         self.clear_parts()
         self.mesh_visible = not self.mesh_visible
         self.model.static_mesh_component.set_visibility(self.mesh_visible, False)
+
+    def refresh_parts(self):
+        for i, (key, actor) in enumerate(self.parts.items(), 1):
+            if ue.SystemLibrary.is_valid(actor):
+                owner = self.guides.part_owners.get(key, "Auto")
+                actor.set_actor_label(f"Part {i:03d}  {owner}  [{key}]", False)
 
     def clear_parts(self):
         if not self.parts:
@@ -180,7 +187,6 @@ class Preview:
                 self.parts[part.key] = actor
                 actor.set_actor_hidden_in_game(True)
                 actor.set_actor_enable_collision(False)
-                actor.set_actor_label(f"Part {i+1:03d}  {part.key}", False)
                 component = actor.dynamic_mesh_component
                 ids = {v: j for j, v in enumerate(part.vertices)}
                 buffers = ue.GeometryScriptSimpleMeshBuffers()
@@ -188,6 +194,7 @@ class Preview:
                 buffers.triangles = [ue.IntVector(*(ids[v] for v in face)) for face in part.faces]
                 ue.GeometryScript_MeshEdits.append_buffers_to_mesh(component.get_dynamic_mesh(), buffers)
                 component.set_material(0, self.colors["XYZ"[i % 3]])
+            self.refresh_parts()
             self.actors.set_selected_level_actors([])
         except Exception:
             self.clear_parts()

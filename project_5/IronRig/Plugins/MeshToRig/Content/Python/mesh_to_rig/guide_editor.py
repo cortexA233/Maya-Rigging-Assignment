@@ -7,6 +7,32 @@ from . import editing
 from .localization import ui_text
 from .menus import install_menu
 from .modules import LABELS
+from .rules import ROLES, MODES
+from .editor_types import MeshRigPartMode, MeshRigRole, MeshRigSkinSettings
+
+
+def show_skin(options, rule):
+    options.role = getattr(MeshRigRole, rule.get("role", "Auto").upper())
+    options.mode = getattr(MeshRigPartMode, rule.get("mode", "Auto").upper())
+    options.region = rule.get("region", "")
+    options.owner = rule.get("owner", "")
+    options.exclude = ", ".join(rule.get("exclude", []))
+    options.max_influences = rule.get("max_influences", 4)
+    options.falloff = rule.get("falloff", 2.0)
+    options.blend_distance = rule.get("blend_distance", 0.0)
+
+
+def skin_attributes(options):
+    spec = dict(role=ROLES[options.role.value], mode=MODES[options.mode.value],
+                max_influences=options.max_influences, falloff=options.falloff,
+                blend_distance=options.blend_distance)
+    if options.region.strip():
+        spec["region"] = options.region.strip()
+    if options.owner.strip():
+        spec["owner"] = options.owner.strip()
+    if options.exclude.strip():
+        spec["exclude"] = [n.strip() for n in options.exclude.split(",") if n.strip()]
+    return spec
 
 
 @ue.uenum()
@@ -93,6 +119,16 @@ def run(preview, action):
         preview.toggle_parts()
         return
     tree = preview.read()
+    if action in ("assign", "unassign"):
+        actors = preview.actors.get_selected_level_actors()
+        parts = [k for k, a in preview.parts.items() if a in actors]
+        joints = [n for n, a in preview.markers.items() if a in actors]
+        if not parts or (action == "assign" and len(joints) != 1):
+            raise ValueError(ui_text("Show Parts, then select parts and one guide to assign them.",
+                                     "显示部件后，多选部件和一个引导关节。"))
+        owner = joints[0] if action == "assign" else None
+        preview.apply(editing.assign_parts(tree, parts, owner), owner)
+        return
     if action == "save":
         options = MeshRigSaveSettings()
         options.profile = "MyProfile"
@@ -104,7 +140,12 @@ def run(preview, action):
             ue.log(f"Mesh to Rig: saved {path}")
         return
     selected = selected_guide(preview, required=action != "add")
-    if action == "branch":
+    if action == "skin":
+        settings = MeshRigSkinSettings()
+        show_skin(settings, tree.skin_rules.get(selected, {}))
+        if dialog(ui_text("Skin Rules", "蒙皮规则") + " · " + selected, settings):
+            preview.apply(editing.set_skin(tree, selected, skin_attributes(settings)), selected)
+    elif action == "branch":
         preview.actors.set_selected_level_actors([preview.markers[n] for n in editing.branch(tree, selected)])
     elif action == "insert":
         side = selected[-2:] if selected.endswith(("_l", "_r")) else ""
