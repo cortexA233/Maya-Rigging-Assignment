@@ -59,9 +59,9 @@ def split(points, axis):
 def legs(surface, guides, parent, tag, feet, knees, hip_z, direction):
     height = surface.size[2]
     for side, foot, knee in zip(("_l", "_r"), split(feet, 1), split(knees, 1)):
-        ankle = surface.snap(center(foot, None), height * 0.085)
+        ankle = surface.snap(center(foot, None), height * (0.12 if tag else 0.085))
         bend = surface.snap(center(knee, None), height * 0.1)
-        base = surface.snap((bend[0], bend[1], hip_z), height * 0.09)
+        base = surface.snap((bend[0], bend[1], hip_z), height * (0.12 if tag else 0.09))
         if min(dist(base, bend), dist(ankle, bend)) < 0.04 * height:
             raise ValueError("Could not resolve separate hip, knee and ankle pivots.")
         upper = guides.joint(tag + "thigh" + side, parent, base)
@@ -162,7 +162,9 @@ def quadruped(surface, segments):
     legs(surface, guides, shoulders, "front_", fore_feet, fore_knees, back_z, -1)
     # A tail is optional. Include it only if the model extends well beyond the rump.
     length = fore[0] - rear[0]
-    if rear[0] - surface.low[0] > 0.35 * length:
+    # Bent rear knees can sit far ahead of the rump. Measure from the hips too.
+    rear_x = min(rear[0], *(guides.positions["hind_thigh" + side][0] for side in ("_l", "_r")))
+    if rear_x - surface.low[0] > 0.35 * length:
         parent = hips
         for i in range(1, 5):
             x = rear[0] - (rear[0] - surface.low[0]) * i / 4.4
@@ -170,6 +172,71 @@ def quadruped(surface, segments):
             if not section:
                 break
             parent = guides.joint(f"tail_{i:02d}", parent, center(section, None))
+    return guides
+
+
+def multi_leg(surface, pairs):
+    """Find separate feet at ground level, then follow each row toward the trunk."""
+    length, width, height = surface.size
+    cx, cy, _ = surface.center
+    floor = surface.low[2]
+    if min(surface.size) <= 0:
+        raise ValueError("A multi-leg fit requires a 3D mesh.")
+    guides = Guides()
+    z = floor + height * 0.58
+    body = guides.joint("thorax", "root", (cx, cy, z))
+    guides.joint("abdomen", body, (cx - length * 0.21, cy, z))
+    guides.joint("head", body, (cx + length * 0.18, cy, z + height * 0.05))
+    section = surface.section(2, floor + height * 0.08)
+    for side, sign in (("_l", -1), ("_r", 1)):
+        feet = sorted((p for p in section if sign * (p[1] - cy) > 0), reverse=True)
+        groups = []
+        for point in feet:
+            if not groups or groups[-1][-1][0] - point[0] > length * 0.035:
+                groups.append([])
+            groups[-1].append(point)
+        if len(groups) != pairs:
+            raise ValueError(f"Expected {pairs} distinct feet on each side. Check the pose and forward axis.")
+        for number, group in enumerate(groups, 1):
+            foot = surface.snap(center(group, None), height * 0.09)
+            dx = foot[0] - cx
+            base = surface.snap((cx + dx * 0.32, cy + sign * width * 0.1, z), height * 0.10)
+            bend = surface.snap((cx + dx * 0.7, cy + (foot[1] - cy) * 0.72,
+                                 floor + height * 0.90), height * 0.15)
+            suffix = f"_{number:02d}{side}"
+            hip = guides.joint("hip" + suffix, body, base)
+            knee = guides.joint("knee" + suffix, hip, bend)
+            tip = guides.joint("foot" + suffix, knee, foot)
+            guides.ik(hip, knee, tip, (0, 0, 1))
+    return guides
+
+
+def vehicle(surface, segments):
+    """Fit four independent round tire shells with axles along the lateral axis."""
+    length, width, height = surface.size
+    cx, cy, _ = surface.center
+    wheels = {}
+    for part in surface.parts:
+        points = [surface.points[i] for i in part]
+        lo, hi = bounds(points)
+        x, y, z = midpoint(lo, hi)
+        dx, dy, dz = (b - a for a, b in zip(lo, hi))
+        if (len(points) < 12 or dx <= 0 or abs(dx - dz) > 0.12 * dx or dy > dx
+                or lo[2] > surface.low[2] + 0.06 * height or abs(y - cy) < 0.20 * width
+                or abs(x - cx) < 0.09 * length):
+            continue
+        # Reject square blocks whose diagonal exceeds a tire's circular envelope.
+        if max(dist((px, pz), (x, z)) for px, _, pz in points) > dx * 0.57:
+            continue
+        name = ("front" if x > cx else "rear") + ("_l" if y < cy else "_r")
+        if name not in wheels or dx > wheels[name][0]:
+            wheels[name] = (dx, (x, y, z))
+    if len(wheels) != 4:
+        raise ValueError("Vehicle needs four distinct, round tire shells on the ground. Check the forward axis.")
+    guides = Guides()
+    guides.joint("chassis", "root", surface.center)
+    for name, (_, point) in sorted(wheels.items()):
+        guides.joint("wheel_" + name, "chassis", point)
     return guides
 
 
@@ -188,4 +255,7 @@ def chain(surface, segments):
 
 register_profile("Biped", biped)
 register_profile("Quadruped", quadruped)
+register_profile("Hexapod", lambda surface, segments: multi_leg(surface, 3))
+register_profile("Spider", lambda surface, segments: multi_leg(surface, 4))
+register_profile("Vehicle", vehicle)
 register_profile("Chain", chain)

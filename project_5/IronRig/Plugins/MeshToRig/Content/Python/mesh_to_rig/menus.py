@@ -17,6 +17,7 @@ TOOLBAR = "LevelEditor.LevelEditorToolBar.User"
 def populate(menu):
     menu.add_section("Fit", "Static Mesh")
     menu.add_section("Guides", "Guide Preview")
+    menu.add_section("Samples", "Examples")
 
     def entry(section, name, label, hint, action, profile=None):
         item = ue.ToolMenuEntry(name=name, owner=ENTRY_OWNER, type=ue.MultiBlockType.MENU_ENTRY)
@@ -34,6 +35,9 @@ def populate(menu):
                   "用调整后的关节生成骨架、蒙皮和控制器"), "build")
     entry("Guides", "Clear", "Clear Guides",
           ui_text("Remove the guides and restore the viewport camera.", "关闭临时预览并恢复视角"), "clear")
+    entry("Samples", "CreateSamples", ui_text("Create Sample Meshes", "生成示例静态模型"),
+          ui_text("Create Hound, Beetle, Spider and Rover in /Game/MeshToRigSamples.",
+                  "在 /Game/MeshToRigSamples 下创建四足兽、甲虫、蜘蛛和四轮车。"), "samples")
 
 
 def install_menu():

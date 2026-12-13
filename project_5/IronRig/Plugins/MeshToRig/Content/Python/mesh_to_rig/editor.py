@@ -194,7 +194,11 @@ def choose(profile):
 
 def run(action, profile=None):
     try:
-        if action == "clear":
+        if action == "samples":
+            from .samples import create_samples
+            assets = create_samples()
+            ue.EditorAssetLibrary.sync_browser_to_objects([a.get_path_name() for a in assets.values()])
+        elif action == "clear":
             clear_preview()
         elif action == "build":
             if not preview:

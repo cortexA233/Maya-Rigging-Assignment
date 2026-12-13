@@ -18,7 +18,7 @@ def fit(source, profile="Biped", facing="+X", segments=8):
 def _fit(points, triangles, profile, facing, segments):
     if profile not in PROFILES:
         raise ValueError(f"Unknown profile {profile}. Choose from {list(PROFILES)}.")
-    if profile in ("Biped", "Quadruped") and facing.endswith("Z"):
+    if profile in ("Biped", "Quadruped", "Hexapod", "Spider", "Vehicle") and facing.endswith("Z"):
         raise ValueError("Choose ±X or ±Y for a standing character. Z is up.")
     surface = Surface(points, triangles, facing)
     guides = PROFILES[profile](surface, segments)

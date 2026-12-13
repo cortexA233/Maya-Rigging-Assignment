@@ -22,10 +22,21 @@ Select `root_ctrl` to access each limb's `<end_joint>_ik` channel. Set it to 1 f
 
 ## Choose a profile
 
+Use **Mesh to Rig → Create Sample Meshes** to create four original, unrigged models in `/Game/MeshToRigSamples`. Existing assets at those paths are reused. Select one mesh, choose the profile below, keep **+X** and use **Rigid** for these separate mechanical parts. Turn on **Review Joint Guides** to inspect the fit.
+
+| Sample | Profile | What to inspect |
+| --- | --- | --- |
+| SM_Hound | Quadruped | Front and rear legs bend in opposite directions. |
+| SM_Beetle | Hexapod | Three pairs of feet and six independent IK targets. |
+| SM_Spider | Spider | Four pairs of feet and eight independent IK targets. |
+| SM_Rover | Vehicle | Four wheel pivots and a chassis. |
+
 | Profile | Mesh preparation | What the plugin fits |
 | --- | --- | --- |
 | Biped | Symmetrical T-pose or A-pose, legs apart and arms clear of the torso | Torso and limb cross-sections locate the joints. Nearby spherical parts attract the joint pivots. Hands and feet get IK and FK controls. |
 | Quadruped | Standing animal or machine with four separate feet and a clear forward axis | The fitter separates the front and rear leg pairs, fits the torso, neck and head, and adds a tail if detected. Each leg uses a two-bone IK chain. |
+| Hexapod / Spider | Standing, legs spread to the sides. Feet on each side must be separated front to back. | Groups low cross-sections into three or four rows on each side. Estimates hips and knees and snaps to nearby ball joints. Each leg is simplified to two segments. |
+| Vehicle | Four separate, round tire shells on level ground, axles across the vehicle | Finds wheel centers by shell shape and location. Use rigid skinning for mechanical parts. |
 | Chain | A tail, tentacle or prop that extends along one axis without doubling back | The fitter samples 2–64 cross-sections along the selected axis and builds an FK chain through their centers. |
 
 **Auto** applies rigid weights to separate shells containing fewer than two joints and smooth weights elsewhere. **Smooth** uses distance-based skinning and normalizes up to four influences per vertex. **Rigid** assigns each connected shell to a single nearby bone. It requires at least two shells. Use **Auto** or **Smooth** for a continuous surface.
