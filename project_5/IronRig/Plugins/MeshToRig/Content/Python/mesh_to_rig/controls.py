@@ -137,32 +137,52 @@ class RigBuilder:
         getter.control = key.name
         return self.forward.node(getter, row)
 
-    def limb(self, limb, pole_position, controls, color, scale):
-        end = bone(limb.end)
-        goal = self.control(limb.end + "_ik_ctrl", self.root, self.rest(end),
-                            color, "Box", self.span * 0.085 * scale)
+    def two_bone_solver(self, limb, pole_position, color, scale):
         pole = self.control(limb.bend + "_pole_ctrl", self.root,
                             ue.Transform(location=pole_position), color, "Diamond", self.span * 0.043 * scale)
-        channel = self.channel(limb.end + "_ik", float(limb.default_ik), (0, 1))
-        weight = self.read_channel(channel, -550)
-        effector = self.forward.read(goal)
         ik = ue.RigUnit_TwoBoneIKSimplePerItem()
         ik.item_a = bone(limb.start)
         ik.item_b = bone(limb.bend)
-        ik.effector_item = end
+        ik.effector_item = bone(limb.end)
         ik.primary_axis = ue.Vector(1, 0, 0)
         ik.secondary_axis = ue.Vector(0, 0, 1)
         ik.pole_vector_kind = ue.ControlRigVectorKind.LOCATION
         ik.pole_vector = ue.Vector(0, 0, 0)
         ik.pole_vector_space = pole
         ik.enable_stretch = False
+        return ik, "Effector", [pole]
+
+    def fabrik_solver(self, limb):
+        ik = ue.RigUnit_FABRIKItemArray()
+        ik.items = [bone(n) for n in limb.joints]
+        ik.max_iterations = 32
+        # Preserve segment lengths even when the goal lies beyond the chain's reach.
+        ik.set_effector_transform = False
+        return ik, "EffectorTransform", []
+
+    def limb(self, limb, pole_position, controls, color, scale):
+        end = bone(limb.end)
+        goal = self.control(limb.end + "_ik_ctrl", self.root, self.rest(end),
+                            color, "Box", self.span * 0.085 * scale)
+        if len(limb.joints) > 3:
+            ik, pin, extras = self.fabrik_solver(limb)
+        else:
+            ik, pin, extras = self.two_bone_solver(limb, pole_position, color, scale)
+        channel = self.channel(limb.end + "_ik", float(limb.default_ik), (0, 1))
+        weight = self.read_channel(channel, -550)
+        effector = self.forward.read(goal)
         solver = self.forward.append(ik)
-        self.forward.link(effector, "Transform", solver, "Effector")
+        if len(limb.joints) > 3:
+            # Precision is a constant RigVM pin and read-only on the Python struct.
+            path = solver.find_pin("Precision").get_pin_path()
+            if not self.forward.graph.set_pin_default_value(path, str(min(0.01, self.span * 0.00001)), True, False):
+                raise RuntimeError("Could not set the FABRIK precision.")
+        self.forward.link(effector, "Transform", solver, pin)
         self.forward.link(weight, "FloatValue", solver, "Weight")
         self.backward.copy(end, goal)
-        fk = [controls[name] for name in (limb.start, limb.bend, limb.end)]
+        fk = [controls[name] for name in limb.joints]
         self.forward.visibility(fk, weight, ue.RigVMFunction_MathFloatLess(b=1.0))
-        self.forward.visibility([goal, pole], weight, ue.RigVMFunction_MathFloatGreater(b=0.0))
+        self.forward.visibility([goal, *extras], weight, ue.RigVMFunction_MathFloatGreater(b=0.0))
 
     def wheel(self, name, spec, control, axes):
         graph = self.forward
@@ -198,7 +218,7 @@ class RigBuilder:
         self.root = self.fk("root", ue.RigElementKey(), WORLD, "Octagon", self.span * 0.43, ground)
         controls = {"root": self.root}
         tips = {limb.end: limb for limb in guides.limbs}
-        segments = {name for limb in tips.values() for name in (limb.start, limb.bend, limb.end)}
+        segments = {name for limb in tips.values() for name in limb.joints}
         wheels = {n for n, spec in guides.modules.items() if spec["label"] == "Wheel"}
         for name, parent in guides.parents.items():
             # Controls beyond a solved chain (e.g. toes) follow the result of both modes.
@@ -221,7 +241,7 @@ class RigBuilder:
                 shape, size = "Box", spec["radius_cm"] * 0.75
             controls[name] = self.fk(name, space, color, shape, size * scale)
             if name in tips:
-                self.limb(tips[name], poles[name], controls, color, scale)
+                self.limb(tips[name], poles.get(name), controls, color, scale)
             elif name in wheels:
                 self.wheel(name, spec, controls[name], guides.axes)
         self.asset.set_auto_vm_recompile(True)

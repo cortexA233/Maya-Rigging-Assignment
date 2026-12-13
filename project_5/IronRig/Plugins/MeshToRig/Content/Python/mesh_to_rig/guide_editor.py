@@ -40,6 +40,7 @@ class MeshRigLabel(ue.EnumBase):
     FK = ue.uvalue(0, meta={"DisplayName": "FK"})
     TWO_BONE_IK = ue.uvalue(1, meta={"DisplayName": ui_text("Two-Bone IK End", "两段 IK 末端")})
     WHEEL = ue.uvalue(2, meta={"DisplayName": ui_text("Wheel", "车轮")})
+    FABRIK = ue.uvalue(3, meta={"DisplayName": ui_text("FABRIK End", "多段 FABRIK 末端")})
 
 
 @ue.uclass()
@@ -51,6 +52,8 @@ class MeshRigGuideSettings(ue.Object):
     control_scale = ue.uproperty(float, meta={"DisplayName": ui_text("Control Scale", "控制器大小"),
                                               "ClampMin": "0.01"})
     default_ik = ue.uproperty(bool, meta={"DisplayName": ui_text("IK · Start in IK", "IK · 默认启用")})
+    links = ue.uproperty(int, meta={"DisplayName": ui_text("FABRIK · Link Count", "FABRIK · 骨段数"),
+                                   "ClampMin": "3", "ClampMax": "63"})
     pole = ue.uproperty(ue.Vector, meta={"DisplayName": ui_text("IK · Fallback Pole", "IK · 备用弯曲方向")})
     radius = ue.uproperty(float, meta={"DisplayName": ui_text("Wheel · Radius (cm)", "车轮 · 半径 (cm)"),
                                       "ClampMin": "0.01"})
@@ -58,10 +61,11 @@ class MeshRigGuideSettings(ue.Object):
 
 
 def show_attributes(options, spec):
-    labels = dict(zip(LABELS, (MeshRigLabel.FK, MeshRigLabel.TWO_BONE_IK, MeshRigLabel.WHEEL)))
+    labels = dict(zip(LABELS, (MeshRigLabel.FK, MeshRigLabel.TWO_BONE_IK, MeshRigLabel.WHEEL, MeshRigLabel.FABRIK)))
     options.rig_label = labels[spec.get("label", "FK")]
     options.control_scale = spec.get("scale", 1.0)
     options.default_ik = spec.get("default_ik", True)
+    options.links = spec.get("links", 3)
     options.pole = ue.Vector(*spec.get("pole", (0, 0, 1)))
     options.radius = spec.get("radius_cm", 25.0)
     options.steer = spec.get("steer", False)
@@ -72,6 +76,8 @@ def attributes(options):
     spec = {"label": label, "scale": options.control_scale}
     if label == "TwoBoneIK":
         spec.update(pole=options.pole.to_tuple(), default_ik=options.default_ik)
+    elif label == "FABRIK":
+        spec.update(links=options.links, default_ik=options.default_ik)
     elif label == "Wheel":
         spec.update(radius_cm=options.radius, steer=options.steer)
     return spec

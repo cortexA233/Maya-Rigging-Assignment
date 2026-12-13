@@ -66,6 +66,8 @@ def limb_frames(guides):
     rotations = {}
     poles = {}
     for limb in guides.limbs:
+        if len(limb.joints) > 3:
+            continue
         a, b, c = [ue.Vector(*guides.positions[k]) for k in (limb.start, limb.bend, limb.end)]
         axis = (c - a).normal()
         projection = a + axis * (b - a).dot(axis)

@@ -79,7 +79,7 @@ def set_joint(tree, selected, name, parent, point, module=None):
         candidate.parents[name] = parent
         candidate.positions = {rename(k): v for k, v in tree.positions.items()}
         candidate.positions[name] = tuple(point)
-        if parent != tree.parents[selected] and any(selected in (l.bend, l.end) for l in tree.limbs):
+        if parent != tree.parents[selected] and any(selected in l.joints[1:] for l in tree.limbs):
             raise ValueError("Change the IK end label to FK before reparenting this joint.")
         candidate.modules = {rename(k): v for k, v in candidate.modules.items()}
         candidate.skin_rules = {rename(k): remap_rule(v, rename) for k, v in tree.skin_rules.items()}
@@ -93,7 +93,7 @@ def insert_parent(tree, selected, name):
     parent = tree.parents[selected]
     if parent == "root":
         raise ValueError("Select a link between two guides.")
-    if any(selected in (l.bend, l.end) for l in tree.limbs):
+    if any(selected in l.joints[1:] for l in tree.limbs):
         raise ValueError("Switch the IK end to FK before splitting a solved link.")
     result = deepcopy(tree)
     result.joint(name, parent, midpoint(tree.positions[parent], tree.positions[selected]))
@@ -158,9 +158,11 @@ def copy_branch(tree, selected, facing, low, high, mirror=False):
                 return mapping.get(n, opposite(n) if mirror and opposite(n) in candidate.parents else n)
             candidate.skin_rules[target] = remap_rule(tree.skin_rules[name], rename)
         module = deepcopy(tree.modules.get(name, {"label": "FK"}))
-        if module["label"] == "TwoBoneIK":
-            if tree.parents[tree.parents[name]] not in mapping and target not in tree.parents:
+        if module["label"] in ("FABRIK", "TwoBoneIK"):
+            chain = next(limb for limb in tree.limbs if limb.end == name)
+            if chain.start not in mapping and target not in tree.parents:
                 continue  # Copying only the tip must not share an existing solver's bones.
+        if module["label"] == "TwoBoneIK":
             pole = list(module.get("pole", (0, 0, 1)))
             if mirror:
                 pole[axis] *= -1
