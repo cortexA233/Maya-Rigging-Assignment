@@ -19,7 +19,7 @@ def branch(tree, start):
 
 def ordered(tree):
     """Reorder parents before children after reparenting. Reject cycles and broken IK."""
-    result = Guides()
+    result = Guides(modules=deepcopy(tree.modules), axes=tree.axes)
     pending = dict(tree.parents)
     while pending:
         count = len(pending)
@@ -29,13 +29,11 @@ def ordered(tree):
                 del pending[name]
         if len(pending) == count:
             raise ValueError(f"Missing parent or cycle at {next(iter(pending))}.")
-    for limb in tree.limbs:
-        result.ik(limb.start, limb.bend, limb.end, limb.pole)
     result.validate()
     return result
 
 
-def set_joint(tree, selected, name, parent, point):
+def set_joint(tree, selected, name, parent, point, module=None):
     candidate = deepcopy(tree)
     if selected is None:
         candidate.joint(name, parent, point)
@@ -50,8 +48,11 @@ def set_joint(tree, selected, name, parent, point):
         candidate.parents[name] = parent
         candidate.positions = {rename(k): v for k, v in tree.positions.items()}
         candidate.positions[name] = tuple(point)
-        for limb in candidate.limbs:
-            limb.start, limb.bend, limb.end = map(rename, (limb.start, limb.bend, limb.end))
+        if parent != tree.parents[selected] and any(selected in (l.bend, l.end) for l in tree.limbs):
+            raise ValueError("Change the IK end label to FK before reparenting this joint.")
+        candidate.modules = {rename(k): v for k, v in candidate.modules.items()}
+    if module is not None:
+        candidate.modules[name] = dict(module)
     return ordered(candidate)
 
 
@@ -60,7 +61,7 @@ def remove_branch(tree, selected):
     candidate = deepcopy(tree)
     for name in names:
         del candidate.positions[name], candidate.parents[name]
-    candidate.limbs = [l for l in candidate.limbs if not names.intersection((l.start, l.bend, l.end))]
+        candidate.modules.pop(name, None)
     return ordered(candidate)
 
 
@@ -104,14 +105,16 @@ def copy_branch(tree, selected, facing, low, high, mirror=False):
             candidate.positions[target] = tuple(position)
         else:
             candidate.joint(target, parent, position)
-    for limb in tree.limbs:
-        if limb.start in mapping:
-            start, bend, end = (mapping[n] for n in (limb.start, limb.bend, limb.end))
-            pole = list(limb.pole)
+    for name, target in mapping.items():
+        module = deepcopy(tree.modules.get(name, {"label": "FK"}))
+        if module["label"] == "TwoBoneIK":
+            if tree.parents[tree.parents[name]] not in mapping and target not in tree.parents:
+                continue  # Copying only the tip must not share an existing solver's bones.
+            pole = list(module.get("pole", (0, 0, 1)))
             if mirror:
                 pole[axis] *= -1
-            candidate.limbs = [l for l in candidate.limbs if l.start != start]
-            candidate.ik(start, bend, end, pole)
+            module["pole"] = pole
+        candidate.modules[target] = module
     return ordered(candidate), mapping[selected]
 
 
@@ -122,10 +125,16 @@ def profile_data(tree, facing, low, high):
     a, b = orient(low, inverse), orient(high, inverse)
     def normalize(point):
         xyz = orient(point, inverse)
+        if any(l == h and abs(v - l) > 0.001 for v, l, h in zip(xyz, a, b)):
+            raise ValueError("Cannot save off-plane guides relative to a flat mesh.")
         return [(v - min(l, h)) / abs(h - l) if l != h else 0.5 for v, l, h in zip(xyz, a, b)]
-    return {"version": 2,
+    modules = deepcopy(tree.modules)
+    for module in modules.values():
+        if module["label"] == "TwoBoneIK":
+            module["pole"] = orient(module.get("pole", (0, 0, 1)), inverse)
+    return {"version": 2, "reference_span": max(h - l for l, h in zip(low, high)),
             "joints": [[n, p, normalize(tree.positions[n])] for n, p in tree.parents.items()],
-            "ik": [[l.start, l.bend, l.end, orient(l.pole, inverse)] for l in tree.limbs]}
+            "modules": modules}
 
 
 def save_profile(directory, name, data):

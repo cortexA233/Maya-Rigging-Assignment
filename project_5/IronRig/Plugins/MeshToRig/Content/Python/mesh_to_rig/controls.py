@@ -1,6 +1,9 @@
-"""Generate a native ControlRigBlueprint with FK, optional two-bone IK and reverse solve."""
+"""Build native FK, two-bone IK and wheel modules with a reverse solve."""
 
+from math import radians
 import unreal as ue
+
+from .guides import orient
 
 
 CENTER = ue.LinearColor(1, 0.62, 0.045, 1)
@@ -32,6 +35,8 @@ class Solve:
         return node
 
     def link(self, source, output, target, pin):
+        if not source.find_pin(output) or not target.find_pin(pin):
+            raise RuntimeError(f"Cannot connect {source.get_name()}.{output} to {target.get_name()}.{pin}")
         a = source.find_pin(output).get_pin_path()
         b = target.find_pin(pin).get_pin_path()
         if not self.graph.add_link(a, b, False):
@@ -67,6 +72,7 @@ class Solve:
 class RigBuilder:
     def __init__(self, mesh, asset_path, span):
         self.span = span
+        self.channels = {}
         self.asset = ue.ControlRigBlueprintFactory.create_new_control_rig_asset(asset_path)
         self.asset.set_auto_vm_recompile(False)
         self.asset.set_preview_mesh(mesh)
@@ -75,7 +81,7 @@ class RigBuilder:
         self.controller.import_bones_from_skeletal_mesh(mesh, "")
         graph = self.asset.get_controller()
         self.forward = Solve(graph, ue.RigUnit_BeginExecution(), 0)
-        self.backward = Solve(graph, ue.RigUnit_InverseExecution(), 1450)
+        self.backward = Solve(graph, ue.RigUnit_InverseExecution(), 2050)
 
     def rest(self, key):
         return self.hierarchy.get_global_transform(key, True)
@@ -103,31 +109,42 @@ class RigBuilder:
         self.backward.copy(target, key)
         return key
 
-    def ik_weight(self, name):
+    def channel(self, name, initial, limits=None):
+        if name in self.channels:
+            return self.channels[name]
         settings = ue.RigControlSettings()
         settings.control_type = ue.RigControlType.FLOAT
         settings.animation_type = ue.RigControlAnimationType.ANIMATION_CHANNEL
         settings.shape_visible = False
-        settings.minimum_value = self.hierarchy.make_control_value_from_float(0)
-        settings.maximum_value = self.hierarchy.make_control_value_from_float(1)
-        settings.limit_enabled = [ue.RigControlLimitEnabled(True, True)]
-        key = self.controller.add_control(name, self.root, settings, settings.maximum_value, False)
-        getter = ue.RigUnit_GetControlFloat()
-        getter.control = key.name
-        # Baking a pose to controls captures the exact FK rotations, including twist.
+        if limits:
+            settings.minimum_value = self.hierarchy.make_control_value_from_float(limits[0])
+            settings.maximum_value = self.hierarchy.make_control_value_from_float(limits[1])
+        settings.limit_enabled = [ue.RigControlLimitEnabled(bool(limits), bool(limits))]
+        value = self.hierarchy.make_control_value_from_float(initial)
+        key = self.controller.add_control(name, self.root, settings, value, False)
+        if str(key.name) != name:
+            raise RuntimeError(f"Could not add channel {name}.")
+        self.channels[name] = key
+        # Backwards solve captures all rotations on FK. Clear procedural offsets once.
         setter = ue.RigUnit_SetControlFloat()
         setter.control = key.name
         setter.float_value = 0
         self.backward.append(setter)
-        return self.forward.node(getter, -550)
+        return key
 
-    def limb(self, limb, pole_position, controls, color):
+    def read_channel(self, key, row):
+        getter = ue.RigUnit_GetControlFloat()
+        getter.control = key.name
+        return self.forward.node(getter, row)
+
+    def limb(self, limb, pole_position, controls, color, scale):
         end = bone(limb.end)
         goal = self.control(limb.end + "_ik_ctrl", self.root, self.rest(end),
-                            color, "Box", self.span * 0.085)
+                            color, "Box", self.span * 0.085 * scale)
         pole = self.control(limb.bend + "_pole_ctrl", self.root,
-                            ue.Transform(location=pole_position), color, "Diamond", self.span * 0.043)
-        weight = self.ik_weight(limb.end + "_ik")
+                            ue.Transform(location=pole_position), color, "Diamond", self.span * 0.043 * scale)
+        channel = self.channel(limb.end + "_ik", float(limb.default_ik), (0, 1))
+        weight = self.read_channel(channel, -550)
         effector = self.forward.read(goal)
         ik = ue.RigUnit_TwoBoneIKSimplePerItem()
         ik.item_a = bone(limb.start)
@@ -147,14 +164,45 @@ class RigBuilder:
         self.forward.visibility(fk, weight, ue.RigVMFunction_MathFloatLess(b=1.0))
         self.forward.visibility([goal, pole], weight, ue.RigVMFunction_MathFloatGreater(b=0.0))
 
+    def wheel(self, name, spec, control, axes):
+        graph = self.forward
+
+        def angle(channel, factor, axis, row):
+            read = self.read_channel(channel, row)
+            multiply = graph.node(ue.RigVMFunction_MathFloatMul(b=factor), row + 230)
+            graph.link(read, "FloatValue", multiply, "A")
+            quat = ue.RigVMFunction_MathQuaternionFromAxisAndAngle()
+            quat.axis = ue.Vector(*orient(axis, axes))
+            rotation = graph.node(quat, row + 430)
+            graph.link(multiply, "Result", rotation, "Angle")
+            return rotation
+
+        # Recompute from the FK control on every evaluation so scrubbing is deterministic.
+        roll = angle(self.channel("travel_cm", 0), 1 / spec["radius_cm"], (0, 1, 0), -1350)
+        if spec.get("steer"):
+            graph.x += 420
+            steer = angle(self.channel("steer_deg", 0, (-90, 90)), radians(1), (0, 0, 1), -1350)
+            combined = graph.node(ue.RigVMFunction_MathQuaternionMul(), -660)
+            graph.link(steer, "Result", combined, "A")
+            graph.link(roll, "Result", combined, "B")
+            roll = combined
+        graph.x += 420
+        composed = graph.node(ue.RigVMFunction_MathQuaternionMul(), -630)
+        graph.link(graph.read(control), "Transform.Rotation", composed, "A")
+        graph.link(roll, "Result", composed, "B")
+        setter = ue.RigUnit_SetRotation()
+        setter.item = bone(name)
+        graph.link(composed, "Result", graph.append(setter), "Value")
+
     def build(self, guides, poles, ground):
         self.root = self.fk("root", ue.RigElementKey(), WORLD, "Octagon", self.span * 0.43, ground)
         controls = {"root": self.root}
         tips = {limb.end: limb for limb in guides.limbs}
-        segments = {name for limb in guides.limbs for name in (limb.start, limb.bend, limb.end)}
+        segments = {name for limb in tips.values() for name in (limb.start, limb.bend, limb.end)}
+        wheels = {n for n, spec in guides.modules.items() if spec["label"] == "Wheel"}
         for name, parent in guides.parents.items():
             # Controls beyond a solved chain (e.g. toes) follow the result of both modes.
-            space = bone(parent) if parent in tips else controls[parent]
+            space = bone(parent) if parent in tips or parent in wheels else controls[parent]
             color = LEFT if name.endswith("_l") else RIGHT if name.endswith("_r") else CENTER
             if name in segments or not segments:
                 shape = "Sphere"
@@ -167,9 +215,15 @@ class RigBuilder:
             else:
                 shape = "Circle"
                 size = self.span * 0.093
-            controls[name] = self.fk(name, space, color, shape, size)
+            spec = guides.modules.get(name, {})
+            scale = spec.get("scale", 1)
+            if name in wheels:
+                shape, size = "Box", spec["radius_cm"] * 0.75
+            controls[name] = self.fk(name, space, color, shape, size * scale)
             if name in tips:
-                self.limb(tips[name], poles[name], controls, color)
+                self.limb(tips[name], poles[name], controls, color, scale)
+            elif name in wheels:
+                self.wheel(name, spec, controls[name], guides.axes)
         self.asset.set_auto_vm_recompile(True)
         self.asset.recompile_vm()
         ue.BlueprintEditorLibrary.compile_blueprint(self.asset)

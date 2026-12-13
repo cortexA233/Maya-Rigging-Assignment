@@ -6,6 +6,14 @@ import unreal as ue
 from . import editing
 from .localization import ui_text
 from .menus import install_menu
+from .modules import LABELS
+
+
+@ue.uenum()
+class MeshRigLabel(ue.EnumBase):
+    FK = ue.uvalue(0, meta={"DisplayName": "FK"})
+    TWO_BONE_IK = ue.uvalue(1, meta={"DisplayName": ui_text("Two-Bone IK End", "两段 IK 末端")})
+    WHEEL = ue.uvalue(2, meta={"DisplayName": ui_text("Wheel", "车轮")})
 
 
 @ue.uclass()
@@ -13,6 +21,34 @@ class MeshRigGuideSettings(ue.Object):
     joint = ue.uproperty(str, meta={"DisplayName": ui_text("Guide Name", "关节名")})
     parent_joint = ue.uproperty(str, meta={"DisplayName": ui_text("Parent Name", "父关节名")})
     position = ue.uproperty(ue.Vector, meta={"DisplayName": ui_text("Mesh Position (cm)", "模型坐标 (cm)")})
+    rig_label = ue.uproperty(MeshRigLabel, meta={"DisplayName": ui_text("Label", "标签")})
+    control_scale = ue.uproperty(float, meta={"DisplayName": ui_text("Control Scale", "控制器大小"),
+                                              "ClampMin": "0.01"})
+    default_ik = ue.uproperty(bool, meta={"DisplayName": ui_text("IK · Start in IK", "IK · 默认启用")})
+    pole = ue.uproperty(ue.Vector, meta={"DisplayName": ui_text("IK · Fallback Pole", "IK · 备用弯曲方向")})
+    radius = ue.uproperty(float, meta={"DisplayName": ui_text("Wheel · Radius (cm)", "车轮 · 半径 (cm)"),
+                                      "ClampMin": "0.01"})
+    steer = ue.uproperty(bool, meta={"DisplayName": ui_text("Wheel · Steering", "车轮 · 参与转向")})
+
+
+def show_attributes(options, spec):
+    labels = dict(zip(LABELS, (MeshRigLabel.FK, MeshRigLabel.TWO_BONE_IK, MeshRigLabel.WHEEL)))
+    options.rig_label = labels[spec.get("label", "FK")]
+    options.control_scale = spec.get("scale", 1.0)
+    options.default_ik = spec.get("default_ik", True)
+    options.pole = ue.Vector(*spec.get("pole", (0, 0, 1)))
+    options.radius = spec.get("radius_cm", 25.0)
+    options.steer = spec.get("steer", False)
+
+
+def attributes(options):
+    label = LABELS[options.rig_label.value]
+    spec = {"label": label, "scale": options.control_scale}
+    if label == "TwoBoneIK":
+        spec.update(pole=options.pole.to_tuple(), default_ik=options.default_ik)
+    elif label == "Wheel":
+        spec.update(radius_cm=options.radius, steer=options.steer)
+    return spec
 
 
 @ue.uclass()
@@ -66,11 +102,12 @@ def run(preview, action):
         options.parent_joint = selected if add else tree.parents[selected]
         point = ue.Vector(*tree.positions.get(selected, (0, 0, 0)))
         options.position = point + ue.Vector(0, 0, preview.span * 0.1) if add else point
+        show_attributes(options, {} if add else tree.modules.get(selected, {}))
         title = ui_text("Add Child", "添加子关节") if add else ui_text("Edit Guide", "编辑关节")
         if dialog(title, options):
             name = options.joint.strip()
             updated = editing.set_joint(tree, None if add else selected, name, options.parent_joint.strip(),
-                                        options.position.to_tuple())
+                                        options.position.to_tuple(), attributes(options))
             preview.apply(updated, name)
     elif action == "delete":
         count = len(editing.branch(tree, selected))

@@ -32,6 +32,19 @@ def load_profile(path):
             guides.joint(joint, parent, location)
         for start, bend, end, pole in data.get("ik", []):
             guides.ik(start, bend, end, pole)
+        modules = data.get("modules", {})
+        if not isinstance(modules, dict):
+            raise ValueError("Expected a modules object keyed by guide name.")
+        for joint, spec in modules.items():
+            if joint in guides.modules or not isinstance(spec, dict):
+                raise ValueError(f"Invalid or duplicate module at {joint}.")
+            module = dict(spec)
+            if module.get("label") == "Wheel" and "reference_span" in data:
+                span = data["reference_span"]
+                if not isinstance(span, (float, int)) or not isfinite(span) or span <= 0:
+                    raise ValueError("Expected a positive reference_span.")
+                module["radius_cm"] = float(module.get("radius_cm", 0)) * max(surface.size) / span
+            guides.modules[joint] = module
         return guides
 
     if not isinstance(data, dict) or not isinstance(data.get("joints"), list):
@@ -237,8 +250,9 @@ def vehicle(surface, segments):
         raise ValueError("Vehicle needs four distinct, round tire shells on the ground. Check the forward axis.")
     guides = Guides()
     guides.joint("chassis", "root", surface.center)
-    for name, (_, point) in sorted(wheels.items()):
-        guides.joint("wheel_" + name, "chassis", point)
+    for name, (diameter, point) in sorted(wheels.items()):
+        joint = guides.joint("wheel_" + name, "chassis", point)
+        guides.label(joint, "Wheel", radius_cm=diameter * 0.5, steer=name.startswith("front"))
     return guides
 
 

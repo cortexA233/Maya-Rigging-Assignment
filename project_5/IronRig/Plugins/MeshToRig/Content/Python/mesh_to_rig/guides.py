@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from math import dist, isfinite
 import re
 
+from .modules import resolve_limbs
+
 
 def midpoint(a, b):
     return tuple((x + y) * 0.5 for x, y in zip(a, b))
@@ -18,18 +20,20 @@ def bounds(points):
 
 
 @dataclass
-class Limb:
-    start: str
-    bend: str
-    end: str
-    pole: tuple
-
-
-@dataclass
 class Guides:
     positions: dict = field(default_factory=dict)
     parents: dict = field(default_factory=dict)
-    limbs: list = field(default_factory=list)
+    modules: dict = field(default_factory=dict)
+    axes: tuple = (1, 2, 3)
+
+    @property
+    def limbs(self):
+        return resolve_limbs(self.parents, self.modules)
+
+    def label(self, name, label, **attributes):
+        candidate = {**self.modules, name: {"label": label, **attributes}}
+        resolve_limbs(self.parents, candidate)
+        self.modules = candidate
 
     def joint(self, name, parent, position):
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name):
@@ -45,10 +49,9 @@ class Guides:
     def ik(self, start, bend, end, pole):
         if start not in self.positions or self.parents.get(bend) != start or self.parents.get(end) != bend:
             raise ValueError(f"{start}, {bend}, {end} must form a direct two-bone chain.")
-        used = {name for limb in self.limbs for name in (limb.start, limb.bend, limb.end)}
-        if used.intersection((start, bend, end)):
-            raise ValueError("Each joint can belong to only one IK solver.")
-        self.limbs.append(Limb(start, bend, end, tuple(pole)))
+        if end in self.modules:
+            raise ValueError(f"Duplicate module at {end}.")
+        self.label(end, "TwoBoneIK", pole=tuple(pole))
 
     def validate(self):
         if len(self.positions) < 2:
@@ -62,8 +65,6 @@ class Guides:
         for limb in self.limbs:
             if dist(self.positions[limb.start], self.positions[limb.end]) < 0.001:
                 raise ValueError(f"Move {limb.end} away from {limb.start}.")
-            if len(limb.pole) != 3 or not all(map(isfinite, limb.pole)) or not any(limb.pole):
-                raise ValueError(f"Invalid pole direction for {limb.bend}.")
 
 
 # Signed axes mapping a canonical (+X forward, +Y right, +Z up) point to the mesh.
@@ -139,8 +140,10 @@ class Surface:
 
     def to_mesh(self, guides):
         guides.validate()
+        guides.axes = self.axes
         for name, point in guides.positions.items():
             guides.positions[name] = orient(point, self.axes)
-        for limb in guides.limbs:
-            limb.pole = orient(limb.pole, self.axes)
+        for module in guides.modules.values():
+            if module["label"] == "TwoBoneIK":
+                module["pole"] = orient(module.get("pole", (0, 0, 1)), self.axes)
         return guides

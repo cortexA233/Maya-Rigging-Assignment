@@ -45,7 +45,7 @@ def populate(menu):
 
 GUIDE_ACTIONS = [
     ("modify", ui_text("Edit Selected Guide…", "编辑所选关节…"),
-     ui_text("Rename, reparent or reposition one joint.", "重命名、更换父关节或调整位置。")),
+     ui_text("Edit a guide, its parent, rig label and attributes.", "修改关节、父级、绑定标签和属性。")),
     ("add", ui_text("Add Child…", "添加子关节…"),
      ui_text("Use the selected guide as parent, or root if none.", "新关节挂在所选关节下，无选择时挂在 root 下。")),
     ("duplicate", ui_text("Duplicate Branch", "复制分支"),

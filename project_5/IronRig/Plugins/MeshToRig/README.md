@@ -54,6 +54,18 @@ Start any profile with **Review Joint Guides** enabled. **Custom** starts with j
 
 Saved positions scale with the mesh bounds. Moving a guide changes its own pivot. Children keep their mesh positions. The menu operates on temporary guides, so use **Delete Branch** instead of deleting actors from the Outliner.
 
+## Build controls with labels and attributes
+
+Select a guide and choose **Edit Selected Guide → Label**. Only the fields for the chosen label are used. **Control Scale** changes the handle size without moving the pivot.
+
+| Label | Placement and attributes | Generated Control Rig |
+| --- | --- | --- |
+| FK | Default for ordinary joints | An FK control relative to its parent. |
+| Two-Bone IK End | Put it on the last joint of a three-joint chain. Set **Start in IK** and a nonzero **Fallback Pole** direction in mesh space for straight limbs. | An IK target, a pole control, FK controls and a switch under `root_ctrl`. Each solver needs its own three joints. Set the end back to FK before reparenting the middle or end. |
+| Wheel | Place at the hub. Set **Radius (cm)** and enable **Steering** on the turning wheels. The axle follows the lateral axis. | All wheels share `travel_cm` on `root_ctrl`. Turning wheels also use `steer_deg`. |
+
+For SM_Rover, set `travel_cm` to 40.84 and `steer_deg` to 45. The 26 cm tires rotate a quarter turn and the front pair also steers. Key the travel distance explicitly alongside chassis motion. This rig does not infer distance from world motion or simulate suspension. Backwards Solve bakes the resulting pose into FK and clears procedural offsets.
+
 ## Add a JSON profile
 
 Save the example below as `Config/MeshToRig/Fork.json` in the target project. Restart the editor to see **Fork** in the menu.
@@ -80,6 +92,20 @@ Each joint has a name, a parent and a normalized position in forward, right and 
 
 Each `ik` entry specifies the start, bend and end joints followed by a fallback pole direction for a straight limb. These joints must form a direct chain. Each joint can belong to only one IK solver. Omit `ik` for an FK-only rig. Template positions scale to the bounding box and can be adjusted in the guide preview.
 
+Saved version 2 profiles use `modules` instead of the optional legacy `ik` list. Each entry is keyed by a guide. For example, replace the `ik` field above with the `modules` field from this example.
+
+```json
+{
+  "modules": {
+    "tip_l": {"label": "TwoBoneIK", "pole": [1, 0, 0], "default_ik": true},
+    "tip_r": {"label": "TwoBoneIK", "pole": [1, 0, 0], "default_ik": true},
+    "hub": {"label": "FK", "scale": 1.25}
+  }
+}
+```
+
+Wheel entries use `{"label": "Wheel", "radius_cm": 26, "steer": true}`. When a saved profile includes `reference_span`, wheel radii scale with the longest mesh dimension. Built-in profiles and authored guides share the same generator.
+
 ## Extend the fitter in Python
 
 Use the UE Python console or an editor script for batch processing.
@@ -96,3 +122,7 @@ mesh, rig = mtr.generate(source, guides=guides, skin="Auto")
 Register a custom function with `mtr.register_profile("MyProfile", fitter)`. The function takes `surface, segments` and returns an `mtr.Guides()` tree. Use `joint(name, parent, position)` and optionally `ik(start, bend, end, pole)` to describe its branches. The fitter works in centimeters with +X forward, +Y right and +Z up. It can use `surface.points`, `surface.parts`, `surface.section(axis, value)` and `surface.snap(estimate, tolerance)`.
 
 After registering a profile at runtime, call `mtr.editor.install_menu()` to refresh the menus. Register Python profiles again when the editor starts.
+
+## Run the acceptance tests
+
+Use a disposable project with Mesh to Rig enabled. The scripts create sample meshes, rig assets and named JSON profiles in the project. Run `Tests/acceptance.py` with Unreal Editor's **Execute Python Script** or `UnrealEditor-Cmd.exe <project.uproject> -ExecutePythonScript=<absolute_path_to_acceptance.py> -unattended -RenderOffscreen`. Confirm `MTRTEST ACCEPTANCE PASS` in the output log. The guide test creates real transient actors and exercises editor commands programmatically. It does not click through modal dialogs.
