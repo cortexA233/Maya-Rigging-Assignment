@@ -4,6 +4,7 @@ import traceback
 import unreal as ue
 
 from . import fit, generate
+from .localization import ui_text
 from .menus import install_menu
 
 
@@ -19,23 +20,24 @@ class MeshRigAxis(ue.EnumBase):
 
 @ue.uenum()
 class MeshRigSkin(ue.EnumBase):
-    AUTO = ue.uvalue(0, meta={"DisplayName": "Auto · 刚性零件与柔性表面"})
-    SMOOTH = ue.uvalue(1, meta={"DisplayName": "Smooth · 平滑蒙皮"})
-    RIGID = ue.uvalue(2, meta={"DisplayName": "Rigid · 每个网格壳绑定一根骨骼"})
+    AUTO = ue.uvalue(0, meta={"DisplayName": ui_text("Auto (Rigid and Smooth)", "Auto · 刚性零件与柔性表面")})
+    SMOOTH = ue.uvalue(1, meta={"DisplayName": ui_text("Smooth", "Smooth · 平滑蒙皮")})
+    RIGID = ue.uvalue(2, meta={"DisplayName": ui_text("Rigid (One Bone per Shell)", "Rigid · 每个网格壳绑定一根骨骼")})
 
 
 @ue.uclass()
 class MeshRigOptions(ue.Object):
     source = ue.uproperty(ue.StaticMesh, meta={"DisplayName": "Static Mesh"})
-    facing = ue.uproperty(MeshRigAxis, meta={"DisplayName": "朝向 / 骨链延伸方向"})
-    skin = ue.uproperty(MeshRigSkin, meta={"DisplayName": "蒙皮方式"})
-    review = ue.uproperty(bool, meta={"DisplayName": "先在视口调整关节"})
-    output = ue.uproperty(str, meta={"DisplayName": "输出目录"})
+    facing = ue.uproperty(MeshRigAxis, meta={"DisplayName": ui_text("Forward / Chain Axis", "朝向 / 骨链延伸方向")})
+    skin = ue.uproperty(MeshRigSkin, meta={"DisplayName": ui_text("Skinning Mode", "蒙皮方式")})
+    review = ue.uproperty(bool, meta={"DisplayName": ui_text("Review Joint Guides", "先在视口调整关节")})
+    output = ue.uproperty(str, meta={"DisplayName": ui_text("Output Folder", "输出目录")})
 
 
 @ue.uclass()
 class MeshRigChainOptions(MeshRigOptions):
-    joints = ue.uproperty(int, meta={"DisplayName": "关节数量", "ClampMin": "2", "ClampMax": "64"})
+    joints = ue.uproperty(int, meta={"DisplayName": ui_text("Joint Count", "关节数量"),
+                                      "ClampMin": "2", "ClampMax": "64"})
 
 
 class Preview:
@@ -138,7 +140,8 @@ def clear_preview():
 
 
 def create(source, guides, skin, output, profile="Biped", facing="+X", segments=8):
-    with ue.ScopedSlowTask(1, "正在生成骨架、蒙皮和 Control Rig…") as progress:
+    message = ui_text("Building the skeleton, skin weights and Control Rig…", "正在生成骨架、蒙皮和 Control Rig…")
+    with ue.ScopedSlowTask(1, message) as progress:
         progress.make_dialog(False)
         mesh, rig = generate(source, profile, facing, segments, skin, guides, output)
     clear_preview()
@@ -149,7 +152,9 @@ def create(source, guides, skin, output, profile="Biped", facing="+X", segments=
 def choose(profile):
     global preview
     if preview and ue.SystemLibrary.is_valid(preview.model):
-        raise ValueError("已有一组可编辑关节。请先选 Build from Guides 或 Clear Guides。")
+        raise ValueError(ui_text(
+            "A guide preview is open. Choose Build from Guides or Clear Guides first.",
+            "已有一组可编辑关节。请先选 Build from Guides 或 Clear Guides。"))
     clear_preview()
     chain = profile == "Chain"
     options = MeshRigChainOptions() if chain else MeshRigOptions()
@@ -178,8 +183,11 @@ def choose(profile):
         except Exception:
             clear_preview()
             raise
-        ue.EditorDialog.show_message("Mesh to Rig", "在视口移动关节球。调整后在顶部工具栏选 Mesh to Rig → Build from Guides。"
-                                     "放弃本次调整可选 Clear Guides。", ue.AppMsgType.OK)
+        message = ui_text(
+            "Move the joint guides in the viewport. Then choose Mesh to Rig → Build from Guides "
+            "on the toolbar. To discard your edits, choose Clear Guides.",
+            "在视口移动关节球。调整后在顶部工具栏选 Mesh to Rig → Build from Guides。放弃本次调整可选 Clear Guides。")
+        ue.EditorDialog.show_message("Mesh to Rig", message, ue.AppMsgType.OK)
     else:
         create(options.source, None, skin, options.output, profile, facing, segments)
 
@@ -190,7 +198,8 @@ def run(action, profile=None):
             clear_preview()
         elif action == "build":
             if not preview:
-                raise ValueError("请先选择体型并启用关节预览。")
+                raise ValueError(ui_text("Choose a profile and enable Review Joint Guides first.",
+                                         "请先选择体型并启用关节预览。"))
             create(preview.source, preview.read(), preview.skin, preview.output)
         else:
             choose(profile)

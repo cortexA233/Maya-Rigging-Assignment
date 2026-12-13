@@ -2,13 +2,15 @@
 
 import unreal as ue
 
+from .localization import ui_text
 from .profiles import PROFILES
 
 
 OWNER = "MeshToRig"
 ENTRY_OWNER = ue.ToolMenuOwner(OWNER)
 LABEL = "Mesh to Rig"
-HINT = "选择体型并从静态网格体生成骨架、蒙皮和原生 Control Rig"
+HINT = ui_text("Choose a profile to rig a Static Mesh and generate a native Control Rig.",
+               "选择体型并从静态网格体生成骨架、蒙皮和原生 Control Rig")
 TOOLBAR = "LevelEditor.LevelEditorToolBar.User"
 
 
@@ -25,9 +27,13 @@ def populate(menu):
         menu.add_menu_entry(section, item)
 
     for i, name in enumerate(PROFILES):
-        entry("Fit", f"Fit{i}", name + "…", "选择模型、朝向和蒙皮方式", "fit", name)
-    entry("Guides", "Build", "Build from Guides", "用调整后的关节生成骨架、蒙皮和控制器", "build")
-    entry("Guides", "Clear", "Clear Guides", "关闭临时预览并恢复视角", "clear")
+        entry("Fit", f"Fit{i}", name + "…",
+              ui_text("Choose a mesh, axis and skinning mode.", "选择模型、朝向和蒙皮方式"), "fit", name)
+    entry("Guides", "Build", "Build from Guides",
+          ui_text("Build the skeleton, skin weights and controls from the adjusted guides.",
+                  "用调整后的关节生成骨架、蒙皮和控制器"), "build")
+    entry("Guides", "Clear", "Clear Guides",
+          ui_text("Remove the guides and restore the viewport camera.", "关闭临时预览并恢复视角"), "clear")
 
 
 def install_menu():
