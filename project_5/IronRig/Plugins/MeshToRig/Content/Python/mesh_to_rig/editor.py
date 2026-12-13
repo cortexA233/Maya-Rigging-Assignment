@@ -1,9 +1,13 @@
 """UE menu commands and temporary, draggable fitting guides."""
 
 import traceback
+from copy import deepcopy
 import unreal as ue
 
 from . import fit, generate
+from . import guide_editor
+from .binding import read_mesh
+from .guides import bounds
 from .localization import ui_text
 from .menus import install_menu
 
@@ -48,6 +52,7 @@ class Preview:
         self.output = output
         self.facing = facing
         self.markers = {}
+        self.history = []
         self.model = None
         self.tick = None
         self.actors = ue.get_editor_subsystem(ue.EditorActorSubsystem)
@@ -68,29 +73,63 @@ class Preview:
         return actor
 
     def show(self):
-        bounds = self.source.get_bounds()
-        self.span = 2 * max(bounds.box_extent.to_tuple())
+        mesh_bounds = self.source.get_bounds()
+        self.span = 2 * max(mesh_bounds.box_extent.to_tuple())
         center = ue.Vector(0, 0, max(3000, self.span * 3))
-        self.origin = center - bounds.origin
+        self.origin = center - mesh_bounds.origin
         wire = ue.load_asset("/Engine/EngineDebugMaterials/WireframeMaterial")
         self.model = self.spawn(self.source, self.origin, "Preview", wire)
-        sphere = ue.load_asset("/Engine/BasicShapes/Sphere")
-        colors = {axis: ue.load_asset("/Engine/EditorMaterials/WidgetMaterial_" + axis)
-                  for axis in "XYZ"}
-        scale = self.span * 0.025 / 100
-        for name, position in self.guides.positions.items():
-            color = "Z" if name.endswith("_l") else "X" if name.endswith("_r") else "Y"
-            actor = self.spawn(sphere, self.origin + ue.Vector(*position), name, colors[color])
-            self.markers[name] = actor
-            actor.set_actor_scale3d(ue.Vector(scale, scale, scale))
-        self.actors.set_selected_level_actors([])
+        self.sphere = ue.load_asset("/Engine/BasicShapes/Sphere")
+        self.colors = {axis: ue.load_asset("/Engine/EditorMaterials/WidgetMaterial_" + axis)
+                       for axis in "XYZ"}
+        self.low, self.high = bounds(read_mesh(self.source)[1])
+        self.sync(self.guides)
         direction = {"+X": (1, 0, 0), "-X": (-1, 0, 0), "+Y": (0, 1, 0),
                      "-Y": (0, -1, 0), "+Z": (1, 0, 0), "-Z": (1, 0, 0)}[self.facing]
         if not self.guides.limbs and self.facing.endswith(("X", "Y")):
             direction = (-direction[1], direction[0], 0)
+        if len(self.guides.limbs) > 4:
+            direction = (direction[0] * 0.60, direction[1] * 0.60, 0.85)
         view = center + ue.Vector(*direction) * (self.span * 1.3)
         self.editor.set_level_viewport_camera_info(view, ue.MathLibrary.find_look_at_rotation(view, center))
         self.tick = ue.register_slate_post_tick_callback(self.draw)
+
+    def sync(self, tree, selected=None):
+        # Keep handles for unchanged joints. Create missing handles before removing old ones.
+        created = {}
+        try:
+            for name, position in tree.positions.items():
+                if name in self.markers and ue.SystemLibrary.is_valid(self.markers[name]):
+                    continue
+                color = "Z" if name.endswith("_l") else "X" if name.endswith("_r") else "Y"
+                actor = self.spawn(self.sphere, self.origin + ue.Vector(*position), name, self.colors[color])
+                created[name] = actor
+                actor.set_actor_scale3d(ue.Vector(1, 1, 1) * (self.span * 0.025 / 100))
+        except Exception:
+            for actor in created.values():
+                self.actors.destroy_actor(actor)
+            raise
+        self.markers.update(created)
+        for name in set(self.markers) - set(tree.positions):
+            actor = self.markers.pop(name)
+            if ue.SystemLibrary.is_valid(actor):
+                self.actors.destroy_actor(actor)
+        for name, point in tree.positions.items():
+            self.markers[name].set_actor_location(self.origin + ue.Vector(*point), False, True)
+        self.guides = tree
+        self.actors.set_selected_level_actors([self.markers[selected]] if selected in self.markers else [])
+
+    def apply(self, tree, selected=None):
+        tree.validate()
+        previous = deepcopy(self.guides)
+        self.sync(tree, selected)
+        self.history = self.history[-19:] + [previous]
+
+    def undo(self):
+        if not self.history:
+            raise ValueError(ui_text("No guide edit to undo.", "没有可撤销的关节编辑。"))
+        self.sync(self.history[-1])
+        self.history.pop()
 
     def draw(self, delta):
         if not ue.SystemLibrary.is_valid(self.model):
@@ -162,7 +201,9 @@ def choose(profile):
     if len(selected) == 1:
         options.source = selected[0]
     options.output = "/Game/AutoRigs"
-    options.review = False
+    options.review = profile == "Custom"
+    if profile == "Vehicle":
+        options.skin = MeshRigSkin.RIGID
     if chain:
         options.joints = 8
         options.skin = MeshRigSkin.SMOOTH
@@ -184,9 +225,9 @@ def choose(profile):
             clear_preview()
             raise
         message = ui_text(
-            "Move the joint guides in the viewport. Then choose Mesh to Rig → Build from Guides "
+            "Move guides in the viewport or use Guide Skeleton to edit the hierarchy. Choose Mesh to Rig → Build from Guides "
             "on the toolbar. To discard your edits, choose Clear Guides.",
-            "在视口移动关节球。调整后在顶部工具栏选 Mesh to Rig → Build from Guides。放弃本次调整可选 Clear Guides。")
+            "在视口移动关节球，或用引导骨架菜单编辑层级。修改后选择 Mesh to Rig → Build from Guides，放弃可选 Clear Guides。")
         ue.EditorDialog.show_message("Mesh to Rig", message, ue.AppMsgType.OK)
     else:
         create(options.source, None, skin, options.output, profile, facing, segments)
@@ -198,6 +239,8 @@ def run(action, profile=None):
             from .samples import create_samples
             assets = create_samples()
             ue.EditorAssetLibrary.sync_browser_to_objects([a.get_path_name() for a in assets.values()])
+        elif action == "edit":
+            guide_editor.run(preview, profile)
         elif action == "clear":
             clear_preview()
         elif action == "build":

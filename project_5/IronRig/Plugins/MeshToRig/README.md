@@ -43,6 +43,17 @@ Use **Mesh to Rig → Create Sample Meshes** to create four original, unrigged m
 
 The built-in profiles estimate joint placement from geometry. Review the guides for unusual proportions, overlapping limbs or unexpected bends. Use custom profiles for fingers, facial joints or additional limbs. You can refine the weights in the Skeletal Mesh Editor.
 
+## Edit a Guide Skeleton
+
+Start any profile with **Review Joint Guides** enabled. **Custom** starts with just `base` and `tip` and defaults to review mode. Use the **Guide Skeleton** section of the Mesh to Rig menu while the preview is open.
+
+1. Select one guide sphere or its `Guide …` actor in the Outliner. Press **W** to move it. **Edit Selected Guide** accepts mesh-local centimeters, a unique name and an exact parent name without the `Guide ` prefix. Use `root` for a top-level branch.
+2. **Add Child** starts at the selected joint or at `root` with nothing selected. **Duplicate Branch** copies the subtree and offsets it upward. **Mirror Branch** reflects across the mesh center using the chosen forward axis. Use `_l` or `_r` on the entire branch. Existing matching guides on the opposite side move to the reflected positions.
+3. **Delete Branch** removes the whole subtree after confirmation. Keep at least two joints. **Undo Guide Edit** restores up to 20 previous menu edits. Use Ctrl+Z for ordinary viewport moves. Cycles, duplicate names and broken IK chains are rejected.
+4. **Save as Profile** writes a new JSON file to the project's `Config/MeshToRig` directory and refreshes the menu. Choose a new name for each revision. **Clear Guides** ends the preview. Fit the saved profile to another similar mesh with the same forward direction, or choose **Build from Guides** to generate assets directly.
+
+Saved positions scale with the mesh bounds. Moving a guide changes its own pivot. Children keep their mesh positions. The menu operates on temporary guides, so use **Delete Branch** instead of deleting actors from the Outliner.
+
 ## Add a JSON profile
 
 Save the example below as `Config/MeshToRig/Fork.json` in the target project. Restart the editor to see **Fork** in the menu.

@@ -1,7 +1,7 @@
 """Built-in fits. Register additional fitters with register_profile(name, function)."""
 
 import json
-from math import dist
+from math import dist, isfinite
 
 from .guides import Guides, bounds, midpoint
 
@@ -24,8 +24,10 @@ def load_profile(path):
     def fit_template(surface, segments):
         guides = Guides()
         for joint, parent, point in data["joints"]:
-            if len(point) != 3 or not all(isinstance(x, (int, float)) and 0 <= x <= 1 for x in point):
-                raise ValueError(f"{joint} needs three coordinates in [0, 1].")
+            # Saved guide edits may extend past the mesh, for example a tail tip.
+            if len(point) != 3 or not all(isinstance(x, (int, float)) and isfinite(x)
+                                         and (data.get("version") == 2 or 0 <= x <= 1) for x in point):
+                raise ValueError(f"{joint} needs three valid normalized coordinates.")
             location = [a + t * span for a, t, span in zip(surface.low, point, surface.size)]
             guides.joint(joint, parent, location)
         for start, bend, end, pole in data.get("ik", []):
@@ -253,9 +255,17 @@ def chain(surface, segments):
     return guides
 
 
+def custom(surface, segments):
+    guides = Guides()
+    guides.joint("base", "root", surface.center)
+    guides.joint("tip", "base", interpolate(surface.center, surface.high, 0.45))
+    return guides
+
+
 register_profile("Biped", biped)
 register_profile("Quadruped", quadruped)
 register_profile("Hexapod", lambda surface, segments: multi_leg(surface, 3))
 register_profile("Spider", lambda surface, segments: multi_leg(surface, 4))
 register_profile("Vehicle", vehicle)
 register_profile("Chain", chain)
+register_profile("Custom", custom)

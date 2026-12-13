@@ -35,9 +35,30 @@ def populate(menu):
                   "用调整后的关节生成骨架、蒙皮和控制器"), "build")
     entry("Guides", "Clear", "Clear Guides",
           ui_text("Remove the guides and restore the viewport camera.", "关闭临时预览并恢复视角"), "clear")
+    menu.add_section("Editor", ui_text("Guide Skeleton", "引导骨架"))
+    for action, label, hint in GUIDE_ACTIONS:
+        entry("Editor", "Guide_" + action, label, hint, "edit", action)
     entry("Samples", "CreateSamples", ui_text("Create Sample Meshes", "生成示例静态模型"),
           ui_text("Create Hound, Beetle, Spider and Rover in /Game/MeshToRigSamples.",
                   "在 /Game/MeshToRigSamples 下创建四足兽、甲虫、蜘蛛和四轮车。"), "samples")
+
+
+GUIDE_ACTIONS = [
+    ("modify", ui_text("Edit Selected Guide…", "编辑所选关节…"),
+     ui_text("Rename, reparent or reposition one joint.", "重命名、更换父关节或调整位置。")),
+    ("add", ui_text("Add Child…", "添加子关节…"),
+     ui_text("Use the selected guide as parent, or root if none.", "新关节挂在所选关节下，无选择时挂在 root 下。")),
+    ("duplicate", ui_text("Duplicate Branch", "复制分支"),
+     ui_text("Copy a joint with its children and move the copy up.", "复制此关节和所有子关节并向上偏移。")),
+    ("mirror", ui_text("Mirror Branch", "镜像分支"),
+     ui_text("Mirror _l and _r across the mesh center. Update matching joints.", "按模型中心镜像，更新已有的对侧关节。")),
+    ("delete", ui_text("Delete Branch…", "删除分支…"),
+     ui_text("Remove the selected guide and all its children.", "删除所选关节及其所有子关节。")),
+    ("undo", ui_text("Undo Guide Edit", "撤销关节编辑"),
+     ui_text("Undo a menu edit. Use Ctrl+Z for viewport drags.", "撤销菜单操作。视口移动请使用 Ctrl+Z。")),
+    ("save", ui_text("Save as Profile…", "另存为模板…"),
+     ui_text("Save a new project profile and refresh the menu.", "保存为新工程模板并刷新菜单。")),
+]
 
 
 def install_menu():
