@@ -1,0 +1,282 @@
+"""Resolve parts and skin weights in mesh space. No editor or NumPy dependencies."""
+from collections import defaultdict
+from heapq import heappop, heappush
+from math import dist
+
+from .guides import bounds, midpoint
+from .topology import Topology
+
+
+def nearest_on_line(p, a, b):
+    axis = tuple(y - x for x, y in zip(a, b))
+    length_sq = sum(d * d for d in axis)
+    t = sum((v - x) * d for v, x, d in zip(p, a, axis)) / max(1e-20, length_sq)
+    return tuple(x + min(1, max(0, t)) * d for x, d in zip(a, axis))
+
+
+def surface_distances(topology, part, seeds, count=6):
+    """Keep the nearest few different bone sources along actual triangle edges."""
+    distances = {i: {} for i in part.vertices}
+    heap = []
+    for name, positions in seeds.items():
+        for p in positions:
+            v = min(part.vertices, key=lambda i: dist(p, topology.points[i]))
+            heappush(heap, (dist(p, topology.points[v]), name, v))
+    while heap:
+        cost, name, i = heappop(heap)
+        if name in distances[i] or len(distances[i]) >= count:
+            continue
+        distances[i][name] = cost
+        for j in topology.neighbors[i]:
+            if name not in distances[j] and len(distances[j]) < count:
+                heappush(heap, (cost + dist(topology.points[i], topology.points[j]), name, j))
+    return distances
+
+
+def detached_limbs(topology, guides):
+    """A whole disconnected limb must approach both the root and tip of one chain."""
+    found = {}
+    for chain in guides.limbs:
+        a, b = guides.positions[chain.start], guides.positions[chain.end]
+        reach = dist(a, b)
+        if reach < 1e-6:
+            continue
+        nearest = min(range(len(topology.points)), key=lambda i: dist(b, topology.points[i]))
+        part = topology.part_at[nearest]
+        if dist(topology.points[nearest], b) > 0.20 * reach:
+            continue
+        if min(dist(a, topology.points[i]) for i in topology.parts[part].vertices) > reach * 0.32:
+            continue
+        # A continuous torso supporting several legs needs surface partitioning instead.
+        found[part] = chain if part not in found else None
+    return {i: chain for i, chain in found.items() if chain is not None and len(topology.parts) > 1}
+
+
+class SkinPlan:
+    def __init__(self, topology, guides, mode):
+        self.topology = topology
+        self.guides = guides
+        self.mode = mode
+        self.pivots = guides.positions
+        self.rules = guides.skin_rules
+        self.chains = guides.limbs
+        self.regions = {n: limb.end for limb in self.chains for n in limb.joints}
+        self.distal = {n for limb in self.chains for n in limb.joints[1:]}
+        self.roles = {n: self.rules.get(n, {}).get("role", "Auto") for n in self.pivots}
+        self.wheels = {n: spec["radius_cm"] for n, spec in guides.modules.items() if spec["label"] == "Wheel"}
+        self.low, high = bounds(topology.points)
+        self.span = max(b - a for a, b in zip(self.low, high))
+        self.lines = defaultdict(list)
+        for child, parent in guides.parents.items():
+            if parent != "root" and child not in self.wheels and (
+                    child not in self.regions or self.regions[child] == self.regions.get(parent)):
+                self.lines[parent].append(self.pivots[child])
+        self.solo = detached_limbs(topology, guides)
+        self.separate = {n for c in self.solo.values() for n in c.joints}
+        self.weights = [None] * len(topology.points)
+        self.rigid_count = 0
+        self.heads = [n for n in self.pivots if self.rules.get(n, {}).get("role") == "Head"
+                      or (n.lower() == "head" and self.rules.get(n, {}).get("role", "Auto") == "Auto")]
+
+    def distance(self, p, n):
+        start = self.pivots[n]
+        return min([dist(p, start)] + [dist(p, nearest_on_line(p, start, end)) for end in self.lines[n]])
+
+    def closest(self, point, names):
+        if not names:
+            raise ValueError("No eligible bones. Check the region and exclusions.")
+        return min(names, key=lambda n: (self.distance(point, n) + .025 * dist(point, self.pivots[n]), n))
+
+    def wheel_for(self, points):
+        # A wheel may own only parts inside its rim envelope. Bumpers, lights and
+        # plates can be closer to the hub than the chassis without belonging to it.
+        axle = abs(self.guides.axes[1]) - 1
+        for name, radius in self.wheels.items():
+            center = self.pivots[name]
+            if all(abs(p[axle] - center[axle]) <= radius and
+                   sum((p[i] - center[i])**2 for i in range(3) if i != axle) <= (1.10 * radius)**2
+                   for p in points):
+                return name
+
+    def group(self, index, part, points):
+        explicit = self.guides.part_owners.get(part.key)
+        if explicit:
+            return explicit, list(self.pivots), True
+        wheel = self.wheel_for(points)
+        if wheel:
+            return wheel, [wheel], True
+        candidates = [n for n in self.pivots if n not in self.wheels and n not in self.separate]
+        if index in self.solo:
+            candidates = list(self.solo[index].joints)
+        center = midpoint(*bounds(points))
+        if self.solo and index not in self.solo and self.heads:
+            # Keep small detached facial details rigid with the head. A manual
+            # part assignment always takes priority over this geometric hint.
+            head = self.closest(center, self.heads)
+            radius = max(dist(p, center) for p in points)
+            if radius < .15 * self.span and dist(center, self.pivots[head]) < .19 * self.span:
+                return head, [head], True
+        owner = self.closest(center, candidates)
+        return owner, candidates, False
+
+    def bone_seeds(self, names):
+        result = {}
+        for n in names:
+            a = self.pivots[n]
+            seeds = []
+            for b in self.lines[n]:
+                for t in (.14, .43, .72, .9):
+                    seeds.append(tuple(x + t * (y - x) for x, y in zip(a, b)))
+            result[n] = seeds or [a]
+        return result
+
+    def allowed(self, owner, candidates):
+        rule = self.rules.get(owner, {})
+        region = rule.get("region")
+        excluded = rule.get("exclude", ())
+        role = self.roles[owner]
+        result = []
+        for n in candidates:
+            if n in excluded:
+                continue
+            if region:
+                if self.rules.get(n, {}).get("region") != region:
+                    continue
+            elif role in ("Body", "Head") and (n in self.regions or self.roles[n] == "Limb"):
+                continue
+            elif owner in self.distal or role == "Limb":
+                if n in self.regions and self.regions.get(owner) != self.regions[n]:
+                    continue
+            result.append(n)
+        return result
+
+    def smooth(self, part, names, forced):
+        if not names:
+            raise ValueError("No bones in the selected skin region.")
+        costs = surface_distances(self.topology, part, self.bone_seeds(names))
+        eps = self.span * .003
+        tips = [c.end for c in self.chains if c.end in names]
+        fixed = set()
+        for i in part.vertices:
+            point = self.topology.points[i]
+            row = costs[i]
+            owner = forced or min(row, key=row.get)
+            rule = self.rules.get(owner, {})
+            choices = self.allowed(owner, names)
+            if not choices:
+                raise ValueError(f"No eligible influences for {owner}.")
+            if ("owner" in rule or rule.get("mode") == "Rigid" or
+                    self.roles[owner] in ("Accessory", "Eye") and rule.get("mode", "Auto") == "Auto"):
+                target = rule.get("owner", owner)
+                if target in rule.get("exclude", ()):
+                    raise ValueError(f"Rigid owner {target} is excluded on {owner}.")
+                self.weights[i] = {target: 1.0}
+                fixed.add(i)
+                continue
+            # Lock the contact patch to the nearest endpoint, including split UV wedges.
+            if tips and point[2] <= self.low[2] + .025 * self.span:
+                tip = min(tips, key=lambda n: dist(point, self.pivots[n]))
+                if tip in choices and dist(point, self.pivots[tip]) < .12 * self.span:
+                    self.weights[i] = {tip: 1.0}
+                    fixed.add(i)
+                    continue
+            ranked = []
+            for n, cost in row.items():
+                if n not in choices:
+                    continue
+                direct = self.distance(point, n)
+                ranked.append((0.55 * cost + 0.45 * direct, n))
+            if not ranked:
+                ranked = [(self.distance(point, n), n) for n in choices]
+            ranked.sort()
+            radius = rule.get("blend_distance", 0) or self.span * .115
+            falloff = rule.get("falloff", 2.0)
+            best = ranked[0][0]
+            weights = {}
+            for distance, n in ranked[:rule.get("max_influences", 4)]:
+                if distance - best >= radius:
+                    break
+                value = ((best + eps) / (distance + eps) * (1 - (distance - best) / radius)) ** falloff
+                if value > 1e-5:
+                    weights[n] = value
+            total = sum(weights.values())
+            self.weights[i] = {k: v / total for k, v in weights.items()}
+        if len(names) > 1:
+            self.relax(part, fixed, costs, names, forced)
+
+    def relax(self, part, fixed, costs, names, forced):
+        # Give identical seam vertices the same one-ring. Short edges receive
+        # greater weight so the transition doesn't fold across narrow triangles.
+        points = self.topology.points
+        ids = defaultdict(list)
+        for i in part.vertices:
+            ids[tuple(points[i])].append(i)
+        rings = {}
+        for point, group in ids.items():
+            if any(i in fixed for i in group):
+                continue
+            neighbors = {tuple(points[j]) for v in group for j in self.topology.neighbors[v]} - {point}
+            if not neighbors:
+                continue
+            owner = forced or min(costs[group[0]], key=costs[group[0]].get)
+            rule = self.rules.get(owner, {})
+            allowed = set(self.allowed(owner, names))
+            distance = rule.get("blend_distance", 0)
+            strengths = {ids[p][0]: 1 / dist(p, point) for p in sorted(neighbors)
+                         if not distance or dist(p, point) <= distance}
+            total = sum(strengths.values())
+            if total:
+                rings[point] = ([(j, value / total) for j, value in strengths.items()],
+                                allowed, rule.get("max_influences", 4))
+        for _ in range(4):
+            updated = {}
+            for point, (neighbors, allowed, limit) in rings.items():
+                row = defaultdict(float)
+                for n, weight in self.weights[ids[point][0]].items():
+                    row[n] = .4 * weight
+                for j, scale in neighbors:
+                    for n, weight in self.weights[j].items():
+                        if n in allowed:
+                            row[n] += .6 * scale * weight
+                ranked = sorted(row.items(), key=lambda v: (-v[1], v[0]))[:limit]
+                total = sum(v for _, v in ranked)
+                updated[point] = {n: v / total for n, v in ranked}
+            for point, row in updated.items():
+                for i in ids[point]:
+                    self.weights[i] = row
+
+    def solve(self):
+        parts = self.topology.parts
+        if self.mode == "Rigid" and len(parts) == 1 and not self.guides.part_owners:
+            raise ValueError("Rigid needs separate parts. Use Smooth for a connected surface.")
+        keys = [p.key for p in parts]
+        if any(keys.count(key) != 1 for key in self.guides.part_owners):
+            raise ValueError("An assigned mesh part is missing or ambiguous. Reassign parts on this mesh.")
+        for index, part in enumerate(parts):
+            points = [self.topology.points[i] for i in part.vertices]
+            owner, names, assigned = self.group(index, part, points)
+            rule = self.rules.get(owner, {})
+            # On a connected character a local rigid rule must not freeze the
+            # whole mesh merely because its bounding box is centered on that joint.
+            mode = rule.get("mode", "Auto") if assigned or len(parts) > 1 else self.mode
+            if mode == "Auto":
+                mode = "Rigid" if assigned or rule.get("role") in ("Eye", "Accessory") else self.mode
+            if mode == "Auto":
+                lo, hi = bounds(points)
+                inside = sum(all(a <= v <= b for a, b, v in zip(lo, hi, p)) for p in self.pivots.values())
+                mode = "Rigid" if len(parts) > 1 and inside < 2 and index not in self.solo else "Smooth"
+            if mode == "Rigid" or assigned and "owner" in rule:
+                target = rule.get("owner", owner)
+                if target in rule.get("exclude", ()):
+                    raise ValueError(f"Rigid owner {target} is excluded on {owner}.")
+                for i in part.vertices:
+                    self.weights[i] = {target: 1.0}
+                self.rigid_count += 1
+            else:
+                self.smooth(part, self.allowed(owner, names) if assigned else names, owner if assigned else None)
+        return self.weights
+
+
+def compute_weights(points, faces, guides, mode="Auto"):
+    guides.validate()
+    return SkinPlan(Topology(points, faces), guides, mode).solve()

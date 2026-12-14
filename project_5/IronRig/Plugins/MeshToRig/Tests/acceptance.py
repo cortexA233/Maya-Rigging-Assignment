@@ -9,7 +9,8 @@ import mesh_to_rig as rig
 def run():
     here = Path(__file__).resolve().parent
     ue.log("MTRTEST ENGINE " + ue.SystemLibrary.get_engine_version())
-    for script in ("templates.py", "guide_editor.py", "rig_modules.py"):
+    for script in ("templates.py", "guide_editor.py", "skin_rules.py", "surface_rules.py",
+                   "rig_modules.py", "fabrik.py"):
         runpy.run_path(str(here / script))
     # Optional regression for the IronRig demo project. Never edit its original Static Mesh.
     if ue.EditorAssetLibrary.does_asset_exist("/Game/Iron/SM_Iron"):

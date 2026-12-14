@@ -1,10 +1,9 @@
 """Static mesh -> root-only skeletal copy -> fitted skeleton and vertex weights."""
 
-from math import dist
-
 import unreal as ue
 
-from .guides import bounds, midpoint
+from .skinning import SkinPlan
+from .topology import Topology
 
 
 def read_mesh(asset):
@@ -103,80 +102,27 @@ def add_bones(mesh, guides, rotations):
         raise RuntimeError("Could not apply the fitted skeleton.")
 
 
-def rigid_owner(points, guides):
-    """Assign a whole shell to the nearest bone segment, preferring its pivot at ties."""
-    center = midpoint(*bounds(points))
-
-    def score(name):
-        start = guides.positions[name]
-        distance = dist(start, center)
-        best = distance
-        for child, parent in guides.parents.items():
-            if parent != name:
-                continue
-            end = guides.positions[child]
-            axis = [b - a for a, b in zip(start, end)]
-            along = sum((p - a) * d for p, a, d in zip(center, start, axis)) / dist(start, end)**2
-            nearest = [a + min(1, max(0, along)) * d for a, d in zip(start, axis)]
-            best = min(best, dist(nearest, center))
-        return best + 0.025 * distance
-
-    return min(guides.positions, key=score)
+def skin_geometry(mesh, count):
+    # The skeletal mesh's final vertex order can differ from the source.
+    dynamic, status = ue.GeometryScript_AssetUtils.copy_mesh_from_skeletal_mesh(
+        mesh, ue.DynamicMesh(), ue.GeometryScriptCopyMeshFromAssetOptions(), ue.GeometryScriptMeshReadLOD())
+    query = ue.GeometryScript_MeshQueries
+    if status != ue.GeometryScriptOutcomePins.SUCCESS or count != query.get_vertex_count(dynamic):
+        raise RuntimeError("Vertex IDs differ between the source geometry and the weight buffer.")
+    points = [query.get_vertex_position(dynamic, i)[0].to_tuple() for i in range(count)]
+    faces = [query.get_triangle_indices(dynamic, i)[0].to_tuple() for i in range(dynamic.get_triangle_count())]
+    return points, faces
 
 
 def bind_weights(mesh, guides, mode):
     skin = ue.SkinWeightModifier()
     if not skin.set_skeletal_mesh(mesh):
         raise RuntimeError("Could not access the skeletal mesh weights.")
-    # Read the final vertex order after UE converts the mesh description.
-    dynamic, status = ue.GeometryScript_AssetUtils.copy_mesh_from_skeletal_mesh(
-        mesh, ue.DynamicMesh(), ue.GeometryScriptCopyMeshFromAssetOptions(), ue.GeometryScriptMeshReadLOD())
-    query = ue.GeometryScript_MeshQueries
     count = skin.get_num_vertices()
-    if status != ue.GeometryScriptOutcomePins.SUCCESS or count != query.get_vertex_count(dynamic):
-        raise RuntimeError("Vertex IDs differ between the source geometry and the weight buffer.")
-    names = list(map(str, skin.get_all_bone_names()))
-    weights = ue.GeometryScript_BoneWeights
-    if mode != "Rigid":
-        options = ue.GeometryScriptSmoothBoneWeightsOptions()
-        options.max_influences = 5  # leave one slot for the non-deforming root
-        options.stiffness = 0.70
-        weights.compute_smooth_bone_weights(dynamic, mesh.skeleton, options)
-    remaining = set(range(count))
-    rigid_count = 0
-    while remaining:
-        stack = [remaining.pop()]
-        indices = []
-        while stack:
-            index = stack.pop()
-            indices.append(index)
-            for neighbor in query.get_vertex_connected_vertices(dynamic, index)[1]:
-                if neighbor in remaining:
-                    remaining.remove(neighbor)
-                    stack.append(neighbor)
-        if mode == "Rigid" and len(indices) == count:
-            raise ValueError("Rigid needs separate parts. Use Smooth for a connected surface.")
-        vectors = [query.get_vertex_position(dynamic, index)[0] for index in indices]
-        points = [(v.x, v.y, v.z) for v in vectors]
-        low, high = bounds(points)
-        inside = sum(all(a <= v <= b for a, b, v in zip(low, high, point))
-                     for point in guides.positions.values())
-        rigid = mode == "Rigid" or (mode == "Auto" and len(indices) < count and inside < 2)
-        if rigid:
-            owner = rigid_owner(points, guides)
-            rigid_count += 1
-        for index, point in zip(indices, points):
-            if rigid:
-                influences = {owner: 1.0}
-            else:
-                raw = weights.get_vertex_bone_weights(dynamic, index)[1]
-                ranked = sorted((w.weight, names[w.bone_index]) for w in raw
-                                if w.bone_index > 0 and w.weight > 0)
-                influences = {name: value for value, name in ranked[-4:]}
-                if not influences:
-                    influences = {rigid_owner([point], guides): 1.0}
-            if not skin.set_vertex_weights(index, influences, True):
-                raise RuntimeError(f"Could not bind vertex {index}.")
+    plan = SkinPlan(Topology(*skin_geometry(mesh, count)), guides, mode)
+    for index, influences in enumerate(plan.solve()):
+        if not skin.set_vertex_weights(index, influences, True):
+            raise RuntimeError(f"Could not bind vertex {index}.")
     if not skin.commit_weights_to_skeletal_mesh():
         raise RuntimeError("Failed to save normalized skin weights.")
-    ue.log(f"Mesh to Rig: {count} vertices, {rigid_count} rigid shells.")
+    ue.log(f"Mesh to Rig: {count} vertices, {plan.rigid_count} rigid parts.")

@@ -6,6 +6,8 @@ import unreal as ue
 import mesh_to_rig as rig
 from mesh_to_rig import editor, guide_editor, editing
 from mesh_to_rig.samples import create_samples
+from mesh_to_rig import binding
+from mesh_to_rig.topology import Topology
 
 
 def test():
@@ -35,6 +37,12 @@ def test():
         assert restored.part_owners == {part_id: "skull"}
         spec["owner"] = "skull"
         assert restored.skin_rules["skull"] == spec
+        mesh, _ = rig.generate(source, guides=restored, skin="Rigid", output="/Game/TestRules")
+        weights = ue.SkinWeightModifier()
+        assert weights.set_skeletal_mesh(mesh)
+        final = Topology(*binding.skin_geometry(mesh, weights.get_num_vertices()))
+        piece = next(p for p in final.parts if p.key == part_id)
+        assert all(list(map(str, weights.get_vertex_weights(v).keys())) == ["skull"] for v in piece.vertices)
         for invalid in ({"exclude": ["missing"]}, {"max_influences": 0}, {"owner": "abdomen"},
                         {"falloff": float("nan")}, {"mode": "Unknown"}):
             try:
