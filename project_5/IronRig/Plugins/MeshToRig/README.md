@@ -1,4 +1,4 @@
-# Mesh to Rig
+# Mesh to Rig 1.2
 
 [简体中文](README.zh-CN.md)
 
@@ -39,7 +39,9 @@ Use **Mesh to Rig → Create Sample Meshes** to create four original, unrigged m
 | Vehicle | Four separate, round tire shells on level ground, axles across the vehicle | Finds wheel centers by shell shape and location. Use rigid skinning for mechanical parts. |
 | Chain | A tail, tentacle or prop that extends along one axis without doubling back | The fitter samples 2–64 cross-sections along the selected axis and builds an FK chain through their centers. |
 
-**Auto** applies rigid weights to separate shells containing fewer than two joints and smooth weights elsewhere. **Smooth** uses distance-based skinning and normalizes up to four influences per vertex. **Rigid** assigns each connected shell to a single nearby bone. It requires at least two shells. Use **Auto** or **Smooth** for a continuous surface.
+**Auto** uses rigid weights for small mechanical parts and smooth weights for connected surfaces and complete detached limbs. **Smooth** follows triangle edges, blends nearby weights and limits each vertex to four influences. **Rigid** assigns each part to one bone. Use separate tire meshes for Vehicle. A continuous character should use Auto or Smooth.
+
+Quadruped traces the leg pairs up from their ground contacts to reduce interference from low tails. Hexapod and Spider use the root, crest and foot of each separate leg when possible. Segmented or connected models fall back to cross-sections. These presets still use simplified two-bone chains. The source mesh must be unskinned. Some GLB files retain vertex weights after a forced Static Mesh import. Remove the old skin and animation in a copy before importing it.
 
 The built-in profiles estimate joint placement from geometry. Review the guides for unusual proportions, overlapping limbs or unexpected bends. Use custom profiles for fingers, facial joints or additional limbs. You can refine the weights in the Skeletal Mesh Editor.
 
@@ -54,6 +56,17 @@ Start any profile with **Review Joint Guides** enabled. **Custom** starts with j
 
 Use **Show / Hide Mesh** to inspect the skeleton without the wireframe. Move the colored spheres. The green links follow them automatically. Saved positions scale with the mesh bounds. Moving a guide changes its own pivot. Children keep their mesh positions. The menu operates on temporary guides, so use **Delete Branch** instead of deleting actors from the Outliner.
 
+**Select Branch** selects a guide and all its descendants for a group move. **Insert Parent Guide** splits the incoming FK link at its midpoint. Switch the end to FK before editing solved links. **Redo Guide Edit** reapplies an undone menu operation.
+
+## Assign parts and set skin rules
+
+1. In guide review, choose **Show / Hide Parts**. The colored geometry represents connected parts. Split triangles at coincident UV or normal edges can reconnect for analysis. The source mesh stays unchanged. Part preview supports up to 256 pieces.
+2. Ctrl-select one or more Part actors and a single guide in the viewport or Outliner. Choose **Assign Parts to Guide** to bind the selected geometry to that guide. Check the owner in the Outliner. Select parts and choose **Clear Part Assignment** to return them to automatic assignment.
+3. Select one guide and choose **Edit Skin Rules**. Explicit assignments default to rigid. Choose Smooth to blend over eligible bones. Use a shared **Skin Region** name on guides that should influence the same part. **Rigid Owner** redirects rigid weights to an exact joint name. **Exclude Bones** accepts comma-separated guide names. **Max Influences** accepts 1–4. Higher **Falloff** favors closer bones. **Blend Distance** is in centimeters, with zero for automatic sizing.
+4. **Skin Role** provides hints. Body and Head restrict limb influence. Limb isolates other solver chains. Eye and Accessory default to rigid. A wheel can only claim parts within its radius and axle envelope unless assigned explicitly. Check the result on unusual geometry or overlapping parts.
+
+Saved profiles include guide-keyed `skin_rules` and geometry-keyed `part_owners`. Part selections apply to matching geometry only. Clear them before reusing a profile on a different model. A missing or ambiguous key stops the build. Editing one joint cannot separate disconnected weights inside a single welded surface. Use the Skeletal Mesh Editor for local paint corrections.
+
 ## Build controls with labels and attributes
 
 Select a guide and choose **Edit Selected Guide → Label**. Only the fields for the chosen label are used. **Control Scale** changes the handle size without moving the pivot.
@@ -61,6 +74,7 @@ Select a guide and choose **Edit Selected Guide → Label**. Only the fields for
 | Label | Placement and attributes | Generated Control Rig |
 | --- | --- | --- |
 | FK | Default for ordinary joints | An FK control relative to its parent. |
+| FABRIK End | Set Link Count to 3–63. A chain of three links needs four guides. Give the rest chain a slight bend. | A native FABRIK target and FK/IK switch. The chain preserves link lengths and stops at maximum reach. No pole control. |
 | Two-Bone IK End | Put it on the last joint of a three-joint chain. Set **Start in IK** and a nonzero **Fallback Pole** direction in mesh space for straight limbs. | An IK target, a pole control, FK controls and a switch under `root_ctrl`. Each solver needs its own three joints. Set the end back to FK before reparenting the middle or end. |
 | Wheel | Place at the hub. Set **Radius (cm)** and enable **Steering** on the turning wheels. The axle follows the lateral axis. | All wheels share `travel_cm` on `root_ctrl`. Turning wheels also use `steer_deg`. |
 
@@ -92,7 +106,7 @@ Each joint has a name, a parent and a normalized position in forward, right and 
 
 Each `ik` entry specifies the start, bend and end joints followed by a fallback pole direction for a straight limb. These joints must form a direct chain. Each joint can belong to only one IK solver. Omit `ik` for an FK-only rig. Template positions scale to the bounding box and can be adjusted in the guide preview.
 
-Saved version 2 profiles use `modules` instead of the optional legacy `ik` list. Each entry is keyed by a guide. For example, replace the `ik` field above with the `modules` field from this example.
+Version 3 profiles use `modules` for rig labels and preserve part assignments and skin rules. Version 2 files and the legacy `ik` list remain supported. Each entry is keyed by a guide. For example, replace the `ik` field above with the `modules` field from this example.
 
 ```json
 {
@@ -123,6 +137,14 @@ Register a custom function with `mtr.register_profile("MyProfile", fitter)`. The
 
 After registering a profile at runtime, call `mtr.editor.install_menu()` to refresh the menus. Register Python profiles again when the editor starts.
 
+## Check deformation
+
+Menu builds run isolated IK and wheel probes on a temporary rig instance after saving the assets. Check the Output Log and `Saved/MeshToRig/*.json`. Reports estimate displacement in centimeters from the native solver transforms and final vertex weights. Reference vertices come from separate non-target components, other contact regions or geometry outside wheel envelopes. The default warning threshold is the larger of 0.01 cm or 0.1% of the longest mesh dimension. FK-only rigs report `no_ik_or_wheels`. A pass covers the sampled poses and vertices only. Check collisions, foot sliding, volume and joint orientation in motion.
+
+Batch scripts can use `mtr.audit_deformation(mesh, rig, guides)` or pass a fourth argument such as `{"front_foot_l": (0, 10, 12)}` for a custom mesh-space offset. This check does not create keyframes or alter the saved rig.
+
 ## Run the acceptance tests
 
 Use a disposable project with Mesh to Rig enabled. The scripts create sample meshes, rig assets and named JSON profiles in the project. Run `Tests/acceptance.py` with Unreal Editor's **Execute Python Script** or `UnrealEditor-Cmd.exe <project.uproject> -ExecutePythonScript=<absolute_path_to_acceptance.py> -unattended -RenderOffscreen`. Confirm `MTRTEST ACCEPTANCE PASS` in the output log. The guide test creates real transient actors and exercises editor commands programmatically. It does not click through modal dialogs.
+
+`Tests/isolation.py` is a separate field test. It needs the clean Fox and Spider assets at `/Game/StaticOnly/Fox/SM_Fox` and `/Game/StaticOnly/Spider/SM_Spider`, the combined sedan at `/Game/Inputs/Sedan/SM_Sedan`, and the three Reviewed profiles in `Config/MeshToRig`. See the field test report for import scale and source credits.
