@@ -8,6 +8,7 @@ from .controls import RigBuilder
 from .deformation import audit_deformation
 from .stress import stress_test, store_setup
 from .motion import audit_sequence, jump_to_issue
+from .posing import lock_goal, match_limb, switch_space
 from .guides import Guides, Surface, bounds, midpoint
 from .profiles import PROFILES, register_profile
 

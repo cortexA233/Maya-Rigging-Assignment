@@ -34,11 +34,18 @@ def validate_module(name, module):
     if not isinstance(module, dict) or module.get("label") not in LABELS:
         raise ValueError(f"Unknown rig label on {name}. Choose from {LABELS}.")
     label = module["label"]
-    unknown = set(module) - {"label", "scale"} - ALLOWED[label]
+    unknown = set(module) - {"label", "scale", "rotation_limits"} - ALLOWED[label]
     if unknown:
         raise ValueError(f"Unexpected {label} attributes on {name}: {sorted(unknown)}")
     if not positive(module.get("scale", 1)):
         raise ValueError(f"Control scale must be positive on {name}.")
+    if "rotation_limits" in module:
+        limits = module["rotation_limits"]
+        if (not isinstance(limits, (list, tuple)) or len(limits) != 2
+                or not all(isinstance(row, (list, tuple)) and len(row) == 3 and
+                           all(type(x) in (float, int) and isfinite(x) for x in row) for row in limits)
+                or any(not -180 <= lo <= 0 <= hi <= 180 for lo, hi in zip(*limits))):
+            raise ValueError(f"FK limits must include zero and stay within ±180 degrees on {name}.")
     if label == "Wheel":
         if not positive(module.get("radius_cm")) or type(module.get("steer", False)) is not bool:
             raise ValueError(f"Wheel {name} needs a positive radius_cm and a boolean steer option.")

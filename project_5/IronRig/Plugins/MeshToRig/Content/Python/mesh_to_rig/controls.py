@@ -92,6 +92,13 @@ class RigBuilder:
         settings.control_type = ue.RigControlType.EULER_TRANSFORM
         settings.shape_name = shape + "_Thick"
         settings.shape_color = color
+        limits = self.limits.get(name)
+        if limits:
+            def value(row):
+                rotation = ue.Rotator(roll=row[0], pitch=row[1], yaw=row[2])
+                return self.hierarchy.make_control_value_from_euler_transform(ue.EulerTransform(rotation=rotation))
+            settings.limit_enabled = [ue.RigControlLimitEnabled(3 <= i <= 5, 3 <= i <= 5) for i in range(9)]
+            settings.minimum_value, settings.maximum_value = map(value, limits)
         zero = self.hierarchy.make_control_value_from_euler_transform(ue.EulerTransform(scale=[1, 1, 1]))
         key = self.controller.add_control(name, parent, settings, zero, False)
         if str(key.name) != name:
@@ -178,7 +185,15 @@ class RigBuilder:
             target = self.controller.add_null(target_key(limb.end).name, self.root, self.rest(end))
             other_ik = self.channel(other.end + "_ik", float(other.default_ik), (0, 1))
             amount = self.channel("foot_clearance", 1., (0, 1))
-            Clearance(self, guides.axes).step(goal, opposite, width, depth, amount, other_ik, target)
+            ball = "ball" + limb.end[-2:]
+            rolling = guides.parents.get(ball) == limb.end
+            base = (self.controller.add_null(limb.end + "_pre_roll", self.root, self.rest(end))
+                    if rolling else target)
+            Clearance(self, guides.axes).step(goal, opposite, width, depth, amount, other_ik, base)
+            if rolling:
+                roll = self.channel(limb.end + "_roll", 0., (-35., 65.))
+                Clearance(self, guides.axes).roll(base, target, self.rest(end), ue.Vector(*guides.positions[ball]),
+                                                 self.floor, roll)
         if len(limb.joints) > 3:
             ik, pin, extras = self.fabrik_solver(limb)
         else:
@@ -230,7 +245,10 @@ class RigBuilder:
         graph.link(composed, "Result", graph.append(setter), "Value")
 
     def build(self, guides, poles, ground, plan):
+        self.limits = {name + "_ctrl": spec["rotation_limits"] for name, spec in guides.modules.items()
+                       if "rotation_limits" in spec}
         self.goals = {}
+        self.floor = ground[2]
         self.feet = fit_feet(plan)
         head_width = fit_head(plan)
         self.root = self.fk("root", ue.RigElementKey(), WORLD, "Octagon", self.span * 0.43, ground)

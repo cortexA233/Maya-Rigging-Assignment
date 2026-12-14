@@ -40,6 +40,13 @@ def populate(menu):
           ui_text("Jump to a flagged frame and highlight its location.", "定位下一帧异常并标出位置。"), "jump")
     for key, label, hint in DIAGNOSTICS:
         entry("Diagnostics", "Display_" + key, label, hint, "edit", key)
+    menu.add_section("Animate", ui_text("Sequencer · Selected Control", "Sequencer · 所选控制器"))
+    for action, en, zh in (("ik", "Match to IK", "匹配并切到 IK"), ("fk", "Match to FK", "匹配并切到 FK"),
+                           ("world", "Switch to World", "切到世界空间"), ("parent", "Return to Parent", "切回父空间"),
+                           ("lock", "Pin IK Goal to Playback End", "从当前帧锁定 IK 目标到播放末尾")):
+        entry("Animate", "Pose_" + action, ui_text(en, zh),
+              ui_text("Key the active sequence. Undo with Ctrl+Z.", "在当前序列写关键帧，用 Ctrl+Z 撤销。"),
+              "pose", action)
     entry("Guides", "Build", "Build from Guides",
           ui_text("Build the skeleton, skin weights and controls from the adjusted guides.",
                   "用调整后的关节生成骨架、蒙皮和控制器"), "build")

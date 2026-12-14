@@ -51,6 +51,9 @@ class MeshRigGuideSettings(ue.Object):
     rig_label = ue.uproperty(MeshRigLabel, meta={"DisplayName": ui_text("Label", "标签")})
     control_scale = ue.uproperty(float, meta={"DisplayName": ui_text("Control Scale", "控制器大小"),
                                               "ClampMin": "0.01"})
+    limit_fk = ue.uproperty(bool, meta={"DisplayName": ui_text("Limit FK rotation", "限制 FK 旋转")})
+    minimum = ue.uproperty(ue.Vector, meta={"DisplayName": ui_text("Min XYZ (degrees)", "XYZ 最小角度")})
+    maximum = ue.uproperty(ue.Vector, meta={"DisplayName": ui_text("Max XYZ (degrees)", "XYZ 最大角度")})
     default_ik = ue.uproperty(bool, meta={"DisplayName": ui_text("IK · Start in IK", "IK · 默认启用")})
     links = ue.uproperty(int, meta={"DisplayName": ui_text("FABRIK · Link Count", "FABRIK · 骨段数"),
                                    "ClampMin": "3", "ClampMax": "63"})
@@ -64,6 +67,9 @@ def show_attributes(options, spec):
     labels = dict(zip(LABELS, (MeshRigLabel.FK, MeshRigLabel.TWO_BONE_IK, MeshRigLabel.WHEEL, MeshRigLabel.FABRIK)))
     options.rig_label = labels[spec.get("label", "FK")]
     options.control_scale = spec.get("scale", 1.0)
+    options.limit_fk = "rotation_limits" in spec
+    lo, hi = spec.get("rotation_limits", ([-180]*3, [180]*3))
+    options.minimum, options.maximum = ue.Vector(*lo), ue.Vector(*hi)
     options.default_ik = spec.get("default_ik", True)
     options.links = spec.get("links", 3)
     options.pole = ue.Vector(*spec.get("pole", (0, 0, 1)))
@@ -74,6 +80,8 @@ def show_attributes(options, spec):
 def attributes(options):
     label = LABELS[options.rig_label.value]
     spec = {"label": label, "scale": options.control_scale}
+    if options.limit_fk:
+        spec["rotation_limits"] = [options.minimum.to_tuple(), options.maximum.to_tuple()]
     if label == "TwoBoneIK":
         spec.update(pole=options.pole.to_tuple(), default_ik=options.default_ik)
     elif label == "FABRIK":

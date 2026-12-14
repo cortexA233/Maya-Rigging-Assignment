@@ -1,4 +1,4 @@
-# Mesh to Rig 1.6
+# Mesh to Rig 1.7
 
 [简体中文](README.zh-CN.md)
 
@@ -11,6 +11,12 @@ The fixed field suite now rejects warnings, partial intersection tests, changed 
 ## 1.6 · Inspect a Level Sequence
 
 Pause a top-level Level Sequence with a bound default rig. Select the generated SK mesh if necessary. **Scan Sequencer Motion** reads every display frame in the playback range, restores the playhead and writes `Saved/MeshToRig/*_motion.json`. **Next Problem Frame** highlights a sample point per issue for five seconds. Rescan after edits. Local rotation jumps over 100° and horizontal ankle drift near resting height are review hints. The floor is flat. Geometry uses linear skin estimates without cloth, props or scene collision. For known contacts use `mtr.audit_sequence(mesh, start=0, end=60, planted={'foot_l': [(0, 12)]}, slide_cm=0.5)`. Range ends are exclusive.
+
+## 1.7 · Key limb poses
+
+In a paused sequence select a limb control and use **Match to IK/FK**. The destination must reproduce the pose within 0.01 cm and 0.002 radians. A mismatch (e.g. twist or reach) is rejected before keying. **Switch to World** and **Return to Parent** use native space keys. **Pin IK Goal to Playback End** keys every frame from the cursor. This locks the control. Disable foot clearance and roll for exact contact and check reach. These commands edit the sequence. Undo with Ctrl+Z. Python accepts an exclusive end in `mtr.lock_goal('foot_l', 10, 30, mesh)`.
+
+On newly generated smooth bipeds with ball joints, key `foot_l_roll` and `foot_r_roll` on the root. Positive values pivot about the ball, negatives about the estimated heel. Edit Guide → Limit FK rotation sets local XYZ limits in degrees around rest. IK uses its own solver.
 
 ## Install and run
 

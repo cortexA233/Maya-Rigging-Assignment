@@ -399,6 +399,10 @@ def run(action, profile=None):
             from .samples import create_samples
             assets = create_samples()
             ue.EditorAssetLibrary.sync_browser_to_objects([a.get_path_name() for a in assets.values()])
+        elif action == "pose":
+            from .posing import command
+            command(profile, selected_mesh())
+            motion_report = None
         elif action == "scan":
             from .motion import audit_sequence
             motion_report, issue_index = None, 0

@@ -1,5 +1,5 @@
 """Fit conservative clearance distances once. Only native RigVM units run during animation."""
-from math import dist
+from math import dist, radians
 
 import unreal as ue
 
@@ -128,6 +128,31 @@ class Clearance:
         strength = self.product(self.product(lifted, crossing), self.product(near, gain))
         offset = self.op(ue.RigVMFunction_MathFloatMul(b=depth), A=strength)
         self.translate(current, offset, target)
+
+    def roll(self, source, target, rest, ball, floor, channel):
+        """Rotate the ankle around the forefoot or heel in the current foot frame."""
+        root = self.op(ue.RigUnit_GetTransform(item=self.root), "Transform")
+        local, pin = self.local(source, root)
+        rotation = local, pin + ".Rotation"
+        position = local, pin + ".Translation"
+        side = rest.rotation.unrotate_vector(self.side)
+        distance = max(.01, (ball - rest.translation).dot(self.forward))
+        height = rest.translation.z - floor
+        degrees = self.channel(channel)
+        for start, end, along in ((0., 65., distance), (-35., 0., -.6 * distance)):
+            pivot = rest.rotation.unrotate_vector(self.forward * along - ue.Vector(0, 0, height))
+            amount = self.op(ue.RigVMFunction_MathFloatClamp(minimum=start, maximum=end), Value=degrees)
+            angle = self.op(ue.RigVMFunction_MathFloatMul(b=radians(1)), A=amount)
+            delta = self.op(ue.RigVMFunction_MathQuaternionFromAxisAndAngle(axis=side), Angle=angle)
+            after = self.op(ue.RigVMFunction_MathQuaternionRotateVector(vector=pivot), Transform=delta)
+            shift = self.op(ue.RigVMFunction_MathVectorSub(a=pivot), B=after)
+            offset = self.op(ue.RigVMFunction_MathQuaternionRotateVector(), Transform=rotation, Vector=shift)
+            position = self.op(ue.RigVMFunction_MathVectorAdd(), A=position, B=offset)
+            rotation = self.op(ue.RigVMFunction_MathQuaternionMul(), A=rotation, B=delta)
+        value, output = self.op(ue.RigVMFunction_MathTransformMake(), Translation=position,
+                                Rotation=rotation, Scale=(local, pin + ".Scale3D"))
+        setter = ue.RigUnit_SetTransform(item=target, space=ue.RigVMTransformSpace.LOCAL_SPACE)
+        self.graph.link(value, output, self.graph.append(setter), "Value")
 
     def head(self, control, head, parent, width, amount):
         current = self.local(control, self.op(ue.RigUnit_GetTransform(item=parent), "Transform"))
