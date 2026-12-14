@@ -285,9 +285,25 @@ def multi_leg(surface, pairs):
             foot = surface.snap(center(group, None), height * 0.09)
             dx = foot[0] - cx
             base = surface.snap((cx + dx * 0.32, cy + sign * width * 0.1, z), height * 0.10)
-            bend = surface.snap((cx + dx * 0.7, cy + (foot[1] - cy) * 0.72,
-                                 floor + height * 0.90), height * 0.15)
+            estimate = (cx + dx * .7, cy + (foot[1] - cy) * .72, floor + height * .90)
+            # A raised antenna can be taller than every leg. Prefer a nearby
+            # ball joint on the same side over a fraction of that total height.
+            candidates = [p for p in surface.spheres if sign * (p[1] - cy) > width * .15
+                          and p[2] > z and dist(p, estimate) < height * .27]
+            bend = min(candidates, key=lambda p: dist(p, estimate), default=estimate)
             add_leg(guides, body, number, side, base, bend, foot)
+    topology = Topology(surface.points, surface.triangles)
+    branches = topology.trace_legs({l.end: guides.positions[l.end] for l in guides.limbs}, 1)
+    if branches:
+        for chain in guides.limbs:
+            ids, roots = branches[chain.end]
+            points = [surface.points[i] for i in ids]
+            base = center([surface.points[i] for i in roots], None)
+            peak = max(p[2] for p in points)
+            bend = center([p for p in points if p[2] >= peak - height * .05], None)
+            if peak > base[2] + .10 * height and dist(base, bend) > height * .12:
+                guides.positions[chain.start] = base
+                guides.positions[chain.bend] = bend
     return guides
 
 

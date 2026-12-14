@@ -52,6 +52,47 @@ def detached_limbs(topology, guides):
     return {i: chain for i, chain in found.items() if chain is not None and len(topology.parts) > 1}
 
 
+def segmented_legs(topology, guides):
+    """Find articulated assemblies by matching complete links before small joint caps."""
+    chains = guides.limbs
+    if len(chains) < 6 or len(topology.parts) < 2 * len(chains):
+        return {}
+    assigned, joints = {}, {}
+    shells = [[topology.points[v] for v in part.vertices] for part in topology.parts]
+    centers = [midpoint(*bounds(pts)) for pts in shells]
+    for chain in chains:
+        for a, b in zip(chain.joints, chain.joints[1:]):
+            start, end = guides.positions[a], guides.positions[b]
+            length = dist(start, end)
+            middle = midpoint(start, end)
+            best = .34 * length
+            candidate = None
+            for i, pts in enumerate(shells):
+                if i in assigned or dist(centers[i], middle) > best:
+                    continue
+                # Require a long part that reaches both pivots and stays close to the link.
+                error = max(min(dist(q, p) for p in pts) for q in (start, end))
+                if error >= best:
+                    continue
+                error = max(error, max(dist(p, nearest_on_line(p, start, end)) for p in pts))
+                if error < best:
+                    best, candidate = error, i
+            if candidate is None:
+                return {}  # Never infer the rest of the character from a partial match.
+            assigned[candidate] = a
+            for joint in (a, b):
+                joints[joint] = min(length, joints.get(joint, length))
+    for i, pts in enumerate(shells):
+        if i in assigned:
+            continue
+        radius = max(dist(centers[i], p) for p in pts)
+        closest = min(joints, key=lambda n: dist(centers[i], guides.positions[n]))
+        size = joints[closest]
+        if radius < .30 * size and dist(centers[i], guides.positions[closest]) < .18 * size:
+            assigned[i] = closest
+    return assigned
+
+
 class SkinPlan:
     def __init__(self, topology, guides, mode):
         self.topology = topology
@@ -72,7 +113,13 @@ class SkinPlan:
                     child not in self.regions or self.regions[child] == self.regions.get(parent)):
                 self.lines[parent].append(self.pivots[child])
         self.solo = detached_limbs(topology, guides)
+        self.segments = {} if self.solo else segmented_legs(topology, guides)
+        branches = topology.trace_legs({c.end: self.pivots[c.end] for c in self.chains},
+                                       abs(guides.axes[1]) - 1)
+        self.connected = {v: name for name, (members, _) in branches.items() for v in members}
         self.separate = {n for c in self.solo.values() for n in c.joints}
+        if self.segments:
+            self.separate.update(self.regions)
         self.weights = [None] * len(topology.points)
         self.rigid_count = 0
         self.heads = [n for n in self.pivots if self.rules.get(n, {}).get("role") == "Head"
@@ -102,6 +149,9 @@ class SkinPlan:
         explicit = self.guides.part_owners.get(part.key)
         if explicit:
             return explicit, list(self.pivots), True
+        if index in self.segments:
+            owner = self.segments[index]
+            return owner, [owner], True
         wheel = self.wheel_for(points)
         if wheel:
             return wheel, [wheel], True
@@ -109,6 +159,11 @@ class SkinPlan:
         if index in self.solo:
             candidates = list(self.solo[index].joints)
         center = midpoint(*bounds(points))
+        if self.segments:
+            # Shells outside complete leg assemblies (e.g. eyes, wing covers,
+            # antennae) follow a body pivot, never a nearby leg.
+            owner = min(candidates, key=lambda n: dist(center, self.pivots[n]))
+            return owner, candidates, True
         if self.solo and index not in self.solo and self.heads:
             # Keep small detached facial details rigid with the head. A manual
             # part assignment always takes priority over this geometric hint.
@@ -130,7 +185,7 @@ class SkinPlan:
             result[n] = seeds or [a]
         return result
 
-    def allowed(self, owner, candidates):
+    def allowed(self, owner, candidates, vertex=None):
         rule = self.rules.get(owner, {})
         region = rule.get("region")
         excluded = rule.get("exclude", ())
@@ -141,6 +196,9 @@ class SkinPlan:
                 continue
             if region:
                 if self.rules.get(n, {}).get("region") != region:
+                    continue
+            elif vertex is not None and self.connected:
+                if n in self.regions and self.regions[n] != self.connected.get(vertex):
                     continue
             elif role in ("Body", "Head") and (n in self.regions or self.roles[n] == "Limb"):
                 continue
@@ -162,7 +220,7 @@ class SkinPlan:
             row = costs[i]
             owner = forced or min(row, key=row.get)
             rule = self.rules.get(owner, {})
-            choices = self.allowed(owner, names)
+            choices = self.allowed(owner, names, i)
             if not choices:
                 raise ValueError(f"No eligible influences for {owner}.")
             if ("owner" in rule or rule.get("mode") == "Rigid" or
@@ -220,7 +278,7 @@ class SkinPlan:
                 continue
             owner = forced or min(costs[group[0]], key=costs[group[0]].get)
             rule = self.rules.get(owner, {})
-            allowed = set(self.allowed(owner, names))
+            allowed = set(self.allowed(owner, names, group[0]))
             distance = rule.get("blend_distance", 0)
             strengths = {ids[p][0]: 1 / dist(p, point) for p in sorted(neighbors)
                          if not distance or dist(p, point) <= distance}

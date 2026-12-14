@@ -7,6 +7,7 @@ import unreal as ue
 import mesh_to_rig as rig
 from mesh_to_rig import binding, deformation
 from mesh_to_rig.controls import bone
+from mesh_to_rig.topology import Topology
 
 
 # Profile, static input, facing or chain axis, skin mode, guides excluding root.
@@ -88,6 +89,34 @@ def check_fk(name, mesh, instance, guides):
     assert moving and fixed and min(moving) > 1 and max(fixed) < 0.01, name
 
 
+def check_insect(name, mesh, guides):
+    """Check the actual test fixture geometry, independently of the solver's part assignments."""
+    skin = ue.SkinWeightModifier()
+    assert skin.set_skeletal_mesh(mesh)
+    points, faces = binding.skin_geometry(mesh, skin.get_num_vertices())
+    if name == "WorkerAnt":
+        for chain in guides.limbs:
+            knee = guides.positions[chain.bend]
+            assert min(dist(knee, p) for p in points) < 4, (name, chain.bend, knee)
+        return
+    topology = Topology(points, faces)
+    checked = 0
+    legs = {n for limb in guides.limbs for n in limb.joints}
+    seen = set()
+    for part in topology.parts:
+        pts = [points[i] for i in part.vertices]
+        # The two broad wing covers, thorax plates, folded wings, eyes and antennae.
+        stationary = (len(pts) > 200 or max(p[2] for p in pts) - min(p[2] for p in pts) < 0.01
+                      or min(p[1] for p in pts) > 48 and min(p[2] for p in pts) > 30)
+        for i in part.vertices:
+            row = skin.get_vertex_weights(i)
+            if stationary:
+                assert not legs.intersection(map(str, row)), (name, i, row)
+                checked += 1
+            seen.update(map(str, row))
+    assert checked >= 3000 and legs <= seen, (checked, legs - seen)
+
+
 def run():
     root = Path(__file__).resolve().parent
     output = "/Game/MeshToRigChecks_" + uuid4().hex[:8]
@@ -106,6 +135,8 @@ def run():
         if profile == "Custom":
             guides.positions["base"], guides.positions["tip"] = CUSTOM[path.stem]
         mesh, bp = rig.generate(source, guides=guides, skin=skin, output=output + "/Rigs")
+        if profile == "Hexapod":
+            check_insect(path.stem, mesh, guides)
         instance = bp.create_control_rig()
         assert instance.execute("Forwards Solve")
         report = rig.audit_deformation(mesh, bp, guides)

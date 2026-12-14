@@ -2,6 +2,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from hashlib import sha256
+from math import dist
 
 
 @dataclass
@@ -63,3 +64,40 @@ class Topology:
             self.parts.append(Part(key, ids, []))
         for face in faces:
             self.parts[self.part_at[face[0]]].faces.append(face)
+
+    def trace_legs(self, tips, lateral):
+        """Walk in from each contact until the branches meet the center of a continuous body."""
+        if len(tips) < 6:
+            return {}
+        points = self.points
+        low = min(p[lateral] for p in points)
+        high = max(p[lateral] for p in points)
+        mid = (high + low) / 2
+        seeds = {k: min(range(len(points)), key=lambda i: dist(points[i], tip)) for k, tip in tips.items()}
+        if len({self.part_at[i] for i in seeds.values()}) != 1:
+            return {}
+        for fraction in (.05, .07, .09, .12, .15):
+            cut = fraction * (high - low)
+            available = {i for i, p in enumerate(points) if abs(p[lateral] - mid) >= cut}
+            rows = {}
+            for key, seed in seeds.items():
+                if seed not in available:
+                    break  # Two feet still reach the same component.
+                available.remove(seed)
+                stack = [seed]
+                members, roots = [], []
+                while stack:
+                    i = stack.pop()
+                    members.append(i)
+                    for j in self.neighbors[i]:
+                        if abs(points[j][lateral] - mid) < cut:
+                            roots.append(j)
+                        elif j in available:
+                            available.remove(j)
+                            stack.append(j)
+                if not roots or len(members) < 6:
+                    break
+                rows[key] = (members, roots)
+            if len(rows) == len(tips):
+                return rows
+        return {}
