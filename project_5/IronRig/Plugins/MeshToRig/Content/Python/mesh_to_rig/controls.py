@@ -251,6 +251,13 @@ class RigBuilder:
         if not instance or not instance.supports_backwards_solve() or not instance.execute("Forwards Solve"):
             raise RuntimeError("Generated rig could not run both solve directions.")
         hierarchy = instance.get_hierarchy()
+        for limb in tips.values():
+            if len(limb.joints) == 3:
+                for start, end in zip(limb.joints, limb.joints[1:]):
+                    joint = hierarchy.get_global_transform(bone(start))
+                    delta = hierarchy.get_global_transform(bone(end)).translation - joint.translation
+                    if joint.rotation.vector_forward().dot(delta.normal()) < .999:
+                        raise RuntimeError(f"Invalid IK axis at {start}. Check the bend and pole direction.")
         for name in guides.positions:
             rest = self.rest(bone(name))
             pose = hierarchy.get_global_transform(bone(name))

@@ -304,6 +304,10 @@ def multi_leg(surface, pairs):
             if peak > base[2] + .10 * height and dist(base, bend) > height * .12:
                 guides.positions[chain.start] = base
                 guides.positions[chain.bend] = bend
+                # Long, splayed toes can extend far beyond the 8% grouping
+                # section. Lock the actual floor contact rather than the shin.
+                low = min(p[2] for p in points)
+                guides.positions[chain.end] = center([p for p in points if p[2] < low + height * .016], None)
     return guides
 
 

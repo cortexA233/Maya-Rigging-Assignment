@@ -1,7 +1,8 @@
 """Resolve parts and skin weights in mesh space. No editor or NumPy dependencies."""
+from bisect import bisect_right
 from collections import defaultdict
 from heapq import heappop, heappush
-from math import dist
+from math import dist, floor
 
 from .guides import bounds, midpoint
 from .topology import Topology
@@ -211,6 +212,8 @@ class SkinPlan:
     def smooth(self, part, names, forced):
         if not names:
             raise ValueError("No bones in the selected skin region.")
+        if not forced and self.spline_chain(part, names):
+            return
         costs = surface_distances(self.topology, part, self.bone_seeds(names))
         eps = self.span * .003
         tips = [c.end for c in self.chains if c.end in names]
@@ -262,6 +265,34 @@ class SkinPlan:
         if len(names) > 1:
             self.relax(part, fixed, costs, names, forced)
 
+    def spline_chain(self, part, names):
+        """A monotone FK spine can blend by longitudinal station, including fins far from the axis."""
+        if (len(names) < 4 or self.rules or self.guides.part_owners or
+                any(spec["label"] != "FK" for spec in self.guides.modules.values())):
+            return False
+        if any(self.guides.parents[b] != a for a, b in zip(names, names[1:])):
+            return False
+        axis = next(i for i, value in enumerate(self.guides.axes) if abs(value) == 1)
+        sign = self.guides.axes[axis]
+        stations = [self.pivots[n][axis] * sign for n in names]
+        if any(b <= a for a, b in zip(stations, stations[1:])):
+            return False
+        for vertex in part.vertices:
+            x = self.topology.points[vertex][axis] * sign
+            k = min(len(names)-2, max(0, bisect_right(stations, x)-1))
+            u = k + (x-stations[k]) / (stations[k+1]-stations[k]) - .5
+            start = floor(u)
+            r = u - start
+            # Cubic uniform B-spline. Contributions beyond the ends fold into
+            # the first/last bone, preserving a partition of unity at both tips.
+            basis = ((1-r)**3, 4-6*r*r+3*r**3, 1+3*r+3*r*r-3*r**3, r**3)
+            weights = defaultdict(float)
+            for j, f in enumerate(basis):
+                if f > 0:
+                    weights[names[min(len(names)-1, max(0, start+j-1))]] += f / 6
+            self.weights[vertex] = dict(weights)
+        return True
+
     def relax(self, part, fixed, costs, names, forced):
         # Give identical seam vertices the same one-ring. Short edges receive
         # greater weight so the transition doesn't fold across narrow triangles.
@@ -280,13 +311,13 @@ class SkinPlan:
             rule = self.rules.get(owner, {})
             allowed = set(self.allowed(owner, names, group[0]))
             distance = rule.get("blend_distance", 0)
-            strengths = {ids[p][0]: 1 / dist(p, point) for p in sorted(neighbors)
+            strengths = {ids[p][0]: 1 / dist(p, point)**1.4 for p in sorted(neighbors)
                          if not distance or dist(p, point) <= distance}
             total = sum(strengths.values())
             if total:
                 rings[point] = ([(j, value / total) for j, value in strengths.items()],
                                 allowed, rule.get("max_influences", 4))
-        for _ in range(4):
+        for _ in range(8):
             updated = {}
             for point, (neighbors, allowed, limit) in rings.items():
                 row = defaultdict(float)

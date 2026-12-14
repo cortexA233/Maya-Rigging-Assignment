@@ -72,7 +72,8 @@ def limb_frames(guides):
         projection = a + axis * (b - a).dot(axis)
         normal = b - projection
         reach = (b - a).length() + (c - b).length()
-        if normal.length() < reach * 0.001:
+        straight = normal.length() < reach * 0.001
+        if straight:
             # A straight chain has no intrinsic bend plane.
             normal = ue.Vector(*limb.pole)
             normal = normal - axis * normal.dot(axis)
@@ -82,8 +83,12 @@ def limb_frames(guides):
             guides.positions[limb.bend] = (b.x, b.y, b.z)
         normal = normal.normal()
         poles[limb.end] = b + normal * (reach * 0.55)
-        rotations[limb.start] = ue.MathLibrary.make_rot_from_xz(b - a, normal)
-        rotations[limb.bend] = ue.MathLibrary.make_rot_from_xz(c - b, normal)
+        # Basic IK projects the bend relative to the midpoint onto each
+        # link's normal plane. A projection behind the root reverses the
+        # upper secondary axis if the pole direction is reused for both.
+        secondary = normal if straight else (b - a).normal() - (c - b).normal()
+        rotations[limb.start] = ue.MathLibrary.make_rot_from_xz(b - a, secondary)
+        rotations[limb.bend] = ue.MathLibrary.make_rot_from_xz(c - b, secondary)
     return rotations, poles
 
 
