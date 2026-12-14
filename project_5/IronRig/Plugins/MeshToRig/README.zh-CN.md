@@ -1,4 +1,4 @@
-# Mesh to Rig 1.5.1
+# Mesh to Rig 1.6
 
 [English](README.md)
 
@@ -9,6 +9,10 @@ UE 5.8 编辑器插件。从一个无骨骼的 Static Mesh 的 LOD 0 生成独�
 ## 1.5.1 · 版本验收
 
 固定模型复测会拦截压力警告、未完成的交叉检查、输入变更、漏测和非预期避让。用系统 Python 运行仓库中 `IronRig/SourceArt/TestModels/release.py` 可打包并在独立工程验收。
+
+## 1.6 · 检查 Sequencer 动画
+
+暂停顶层 Level Sequence，确保已绑定默认 Control Rig。多轨时选中对应 SK 资产。点「检查整段动画」按显示帧率检查播放范围，结束后还原时间，报告写到 `Saved/MeshToRig/*_motion.json`。「下一个问题帧」跳转并标亮每个问题的样本点 5 秒。修改后重新扫描。局部旋转单帧超过 100°、脚踝在静止高度附近水平滑动会提示复查。默认假定平地。几何检查基于线性蒙皮估算，不含布料、道具或场景碰撞。已知支撑区间可用 `mtr.audit_sequence(mesh, start=0, end=60, planted={'foot_l': [(0, 12)]}, slide_cm=0.5)`，所有结束帧均不含在内。
 
 ## 在 Sequencer 中调整避让
 

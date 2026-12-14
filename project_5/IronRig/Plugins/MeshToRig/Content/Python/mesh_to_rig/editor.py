@@ -381,12 +381,40 @@ def inspect_mesh(mesh):
     return report, path
 
 
+motion_report = None
+issue_index = 0
+
+
+def selected_mesh():
+    selected = [m for m in ue.EditorUtilityLibrary.get_selected_assets() if isinstance(m, ue.SkeletalMesh)]
+    if len(selected) > 1:
+        raise ValueError(ui_text("Select just one Skeletal Mesh.", "请只选择一个骨骼网格。"))
+    return selected[0] if selected else None
+
+
 def run(action, profile=None):
+    global motion_report, issue_index
     try:
         if action == "samples":
             from .samples import create_samples
             assets = create_samples()
             ue.EditorAssetLibrary.sync_browser_to_objects([a.get_path_name() for a in assets.values()])
+        elif action == "scan":
+            from .motion import audit_sequence
+            motion_report, issue_index = None, 0
+            motion_report = audit_sequence(selected_mesh())
+            count = motion_report["samples"]
+            flagged = len({e["frame"] for e in motion_report["findings"]})
+            ue.EditorDialog.show_message("Mesh to Rig", ui_text(
+                f"Scanned {count} frames. {flagged} flagged. Use Next Problem Frame. Reports in Saved/MeshToRig.",
+                f"已检查 {count} 帧，{flagged} 帧需复查。用「下一个问题帧」定位。报告在 Saved/MeshToRig。"),
+                ue.AppMsgType.OK)
+        elif action == "jump":
+            from .motion import jump_to_issue
+            if not motion_report or not motion_report["findings"]:
+                raise ValueError(ui_text("No problem frames in the last scan.", "上次检查没有可定位的问题帧。"))
+            jump_to_issue(motion_report, issue_index)
+            issue_index += 1
         elif action == "inspect":
             selected = [m for m in ue.EditorUtilityLibrary.get_selected_assets() if isinstance(m, ue.SkeletalMesh)]
             if len(selected) != 1:

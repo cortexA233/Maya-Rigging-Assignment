@@ -73,7 +73,7 @@ def main():
     report = dict(version=version, engine=re.search(r"MTRTEST ENGINE (.+)", log)[1],
                   zip_sha256=sha256(kit.read_bytes()).hexdigest(), models=results,
                   stress_poses=sum(r["poses"] for r in results.values()), clearance_samples=sweeps,
-                  isolation_cases=isolation, reloaded=len(results), features={})
+                  isolation_cases=isolation, reloaded=len(results), features=json.loads((project / "features.json").read_text()))
     out = PROJECT / "Saved" / label
     out.mkdir(exist_ok=True, parents=True)
     shutil.copyfile(kit, out / kit.name)

@@ -1,4 +1,4 @@
-# Mesh to Rig 1.5.1
+# Mesh to Rig 1.6
 
 [简体中文](README.zh-CN.md)
 
@@ -7,6 +7,10 @@ Mesh to Rig is an Unreal Engine 5.8 editor plugin. It fits joints to an unrigged
 ## 1.5.1 · Release checks
 
 The fixed field suite now rejects warnings, partial intersection tests, changed inputs, missing cases and unexpected offsets. Use the repository's `IronRig/SourceArt/TestModels/release.py` with desktop Python to package and test a clean installation.
+
+## 1.6 · Inspect a Level Sequence
+
+Pause a top-level Level Sequence with a bound default rig. Select the generated SK mesh if necessary. **Scan Sequencer Motion** reads every display frame in the playback range, restores the playhead and writes `Saved/MeshToRig/*_motion.json`. **Next Problem Frame** highlights a sample point per issue for five seconds. Rescan after edits. Local rotation jumps over 100° and horizontal ankle drift near resting height are review hints. The floor is flat. Geometry uses linear skin estimates without cloth, props or scene collision. For known contacts use `mtr.audit_sequence(mesh, start=0, end=60, planted={'foot_l': [(0, 12)]}, slide_cm=0.5)`. Range ends are exclusive.
 
 ## Install and run
 

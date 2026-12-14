@@ -36,6 +36,9 @@ def estimate(points, weights, initial, hierarchy):
     changes = {}
     for name, rest in initial.items():
         pose = hierarchy.get_global_transform(bone(name))
+        if any(abs(x - 1.) > 1e-6 for x in (*rest.scale3d.to_tuple(), *pose.scale3d.to_tuple())):
+            changes[name] = (rest, pose)
+            continue
         before, after = rest.rotation, pose.rotation
         rot = after * ue.Quat(-before.x, -before.y, -before.z, before.w)
         shift = pose.translation - rot.rotate_vector(rest.translation)
@@ -49,7 +52,11 @@ def estimate(points, weights, initial, hierarchy):
         for name, weight in row.items():
             if name in changes:
                 rotation, shift = changes[name]
-                value = value + (rotation.rotate_vector(original) + shift - original) * weight
+                if isinstance(rotation, ue.Transform):
+                    target = shift.transform_location(rotation.inverse_transform_location(original))
+                else:
+                    target = rotation.rotate_vector(original) + shift
+                value = value + (target - original) * weight
         result.append(value.to_tuple())
     return result
 

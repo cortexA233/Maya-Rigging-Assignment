@@ -34,6 +34,10 @@ def populate(menu):
     entry("Diagnostics", "Inspect", ui_text("Inspect Binding…", "检查绑定…"),
           ui_text("Stress test a generated Skeletal Mesh and highlight suspect vertices.",
                   "对已生成的骨骼网格进行姿势压力测试，高亮可疑顶点。"), "inspect")
+    entry("Diagnostics", "ScanTake", ui_text("Scan Sequencer Motion", "检查整段动画"),
+          ui_text("Check every display frame in the open sequence.", "逐帧检查已打开的顶层序列。"), "scan")
+    entry("Diagnostics", "Jump", ui_text("Next Problem Frame", "下一个问题帧"),
+          ui_text("Jump to a flagged frame and highlight its location.", "定位下一帧异常并标出位置。"), "jump")
     for key, label, hint in DIAGNOSTICS:
         entry("Diagnostics", "Display_" + key, label, hint, "edit", key)
     entry("Guides", "Build", "Build from Guides",
