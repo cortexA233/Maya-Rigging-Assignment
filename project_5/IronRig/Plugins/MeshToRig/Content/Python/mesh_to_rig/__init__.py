@@ -61,8 +61,8 @@ def generate(source, profile="Biped", facing="+X", segments=8, skin="Auto", guid
             raise RuntimeError("Could not create the skeleton.")
         mesh = seed_skeleton(dynamic, source, skeleton, paths[1])
         add_bones(mesh, guides, rotations)
-        bind_weights(mesh, guides, skin)
-        rig = RigBuilder(mesh, paths[2], span).build(guides, poles, ground)
+        plan = bind_weights(mesh, guides, skin)
+        rig = RigBuilder(mesh, paths[2], span).build(guides, poles, ground, plan)
         mesh.set_editor_property("default_animating_rig", rig)
         store_setup(mesh, source, guides, skin, output)
         for item in (skeleton, mesh, rig):

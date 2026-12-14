@@ -6,7 +6,7 @@ from math import dist, pi
 import unreal as ue
 
 from .controls import bone
-from .deformation import control, estimate, protected_vertices, read_binding, save_report
+from .deformation import control, estimate, ik_metrics, protected_vertices, read_binding, save_report
 from .guides import FRAMES, Guides, bounds
 from .shape import ShapeCheck
 from .skinning import detached_limbs, segmented_legs
@@ -102,6 +102,10 @@ class StressSession:
         return protected_vertices(self.topology, self.guides, self.chains, self.detached, limb.end, self.span)
 
     def solve(self, test):
+        points, fixed, metrics = self._evaluate(test)
+        return points, fixed, metrics["target_error_cm"]
+
+    def _evaluate(self, test):
         action, arg = self.tests[test]
         instance = self.rig.create_control_rig()
         if not instance.execute("Forwards Solve"):
@@ -149,18 +153,24 @@ class StressSession:
         if not instance.execute("Forwards Solve"):
             raise RuntimeError(f"Stress pose failed: {test}")
         result = estimate(self.points, self.weights, initial, h)
-        target_error = (h.get_global_transform(bone(arg.end)).translation - t.translation).length() if action == "lift" else None
-        return result, fixed, target_error
+        metrics = dict(target_error_cm=None, solver_error_cm=None, clearance_cm=0.)
+        if action == "lift":
+            metrics = ik_metrics(h, arg.end, t.translation)
+        elif action == "turn" and arg[0] == "head" and h.contains(control("head_clearance")):
+            actual = h.get_global_transform(bone("head")).translation
+            metrics.update(clearance_cm=(actual - t.translation).length(),
+                           requested_cm=t.translation.to_tuple(), actual_cm=actual.to_tuple())
+        return result, fixed, metrics
 
     def inspect(self, name):
-        points, fixed, error = self.solve(name)
+        points, fixed, metrics = self._evaluate(name)
         stats, marks = self.check.measure(points)
         motion = [dist(a, b) for a, b in zip(self.points, points)]
         drift = {i for i in fixed if motion[i] > self.tolerance}
         if drift:
             marks["drift"] = drift
         stats.update(protected_vertices=len(fixed), max_drift_cm=max((motion[i] for i in fixed), default=None),
-                     max_motion_cm=max(motion), target_error_cm=error, findings={})
+                     max_motion_cm=max(motion), findings={}, **metrics)
         for category, ids in marks.items():
             worst = max(ids, key=lambda i: (motion[i], -i))
             part = self.topology.parts[self.topology.part_at[worst]]
@@ -170,7 +180,7 @@ class StressSession:
         return stats, marks, points
 
     def run(self):
-        result = dict(mesh=self.mesh.get_path_name(), rig=self.rig.get_path_name(), poses={}, warnings=[],
+        result = dict(mesh=self.mesh.get_path_name(), rig=self.rig.get_path_name(), poses={}, warnings=[], adjustments={},
                       method="Linear skin estimates. Changes at existing inter-part contacts are counted separately. "
                              "Touches and coplanar faces are excluded.",
                       drift_tolerance_cm=self.tolerance, vertices=len(self.points))
@@ -180,13 +190,15 @@ class StressSession:
             reasons = list(stats["findings"])
             if stats["intersection_check_limited"]:
                 reasons.append("intersection checks incomplete")
-            if (stats["target_error_cm"] or 0) > self.tolerance:
+            if stats["clearance_cm"] > self.tolerance:
+                result["adjustments"][name] = stats["clearance_cm"]
+            if (stats["solver_error_cm"] or 0) > self.tolerance:
                 reasons.append("IK target missed")
             if stats["max_motion_cm"] < self.tolerance:
                 reasons.append("no visible response")
             if reasons:
                 result["warnings"].append(name + ": " + ", ".join(reasons))
-        result["status"] = "review" if result["warnings"] else "pass"
+        result["status"] = "review" if result["warnings"] else "adjusted" if result["adjustments"] else "pass"
         self.report = result
         return result
 

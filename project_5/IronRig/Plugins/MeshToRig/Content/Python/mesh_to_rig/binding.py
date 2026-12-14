@@ -134,3 +134,4 @@ def bind_weights(mesh, guides, mode):
     if not skin.commit_weights_to_skeletal_mesh():
         raise RuntimeError("Failed to save normalized skin weights.")
     ue.log(f"Mesh to Rig: {count} vertices, {plan.rigid_count} rigid parts.")
+    return plan

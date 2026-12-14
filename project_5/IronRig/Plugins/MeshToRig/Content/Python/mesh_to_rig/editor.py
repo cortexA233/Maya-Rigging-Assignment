@@ -394,10 +394,13 @@ def run(action, profile=None):
                                          "请在内容浏览器选择一个已生成的骨骼网格。"))
             report, path = inspect_mesh(selected[0])
             count, warnings = len(report["poses"]), len(report["warnings"])
+            adjusted = len(report["adjustments"])
             ue.EditorDialog.show_message("Mesh to Rig", ui_text(
-                f"Checked {count} poses. {warnings} need review. Use Next Pose or Return to Guides.\n"
+                f"Checked {count} poses. {warnings} need review. Clearance adjusted {adjusted}.\n"
+                "Use Next Pose or Return to Guides.\n"
                 f"Red = drift, gold = stretch or compression, orange = collapse, purple = crossings.\n{path}",
-                f"已检查 {count} 个姿势，{warnings} 个需复查。用「下一个姿势」或「返回引导骨架」。\n"
+                f"已检查 {count} 个姿势，{warnings} 个需复查，{adjusted} 个已应用避让。\n"
+                "用「下一个姿势」或「返回引导骨架」。\n"
                 f"红色表示误动，金色表示拉伸或压缩，橙色表示塌陷，紫色表示穿插。\n{path}"), ue.AppMsgType.OK)
         elif action == "edit":
             guide_editor.run(preview, profile)

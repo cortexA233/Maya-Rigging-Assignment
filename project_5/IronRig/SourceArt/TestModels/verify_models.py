@@ -209,6 +209,68 @@ def check_insect(name, mesh, guides):
     assert checked >= 3000 and legs <= seen, (checked, legs - seen)
 
 
+def check_clearance(name, mesh, bp, guides):
+    """Replay the original targets in both directions on each generated native rig."""
+    points, faces, weights = deformation.read_binding(mesh)
+    surface = ShapeCheck(points, faces, Topology(points, faces).part_at)
+    stepping = name == "Woman"
+    channel = deformation.control("foot_clearance" if stepping else "head_clearance")
+    forward = ue.Vector(*orient((1, 0, 0), guides.axes))
+    for sign in (1, -1):
+        rig_instance = bp.create_control_rig()
+        assert rig_instance.execute("Forwards Solve")
+        h = rig_instance.get_hierarchy()
+        rest = {n: h.get_global_transform(bone(n)) for n in guides.positions}
+        side = "_l" if sign > 0 else "_r"
+        joint = "foot" + side if stepping else "head"
+        goal = deformation.control(joint + ("_ik_ctrl" if stepping else "_ctrl"))
+        original = h.get_global_transform(goal)
+        if stepping:
+            delta = rest["thigh" + side].translation - original.translation
+            inward = ue.Vector(0, sign, 0)
+            axis = delta.normal()
+            lift = delta * .23 + (inward - axis * inward.dot(axis)) * (delta.length() * .16)
+            other = "foot_r" if sign > 0 else "foot_l"
+        steps = 20 if stepping else 25
+        for i in range(steps + 1):
+            t = h.get_global_transform(goal)
+            if stepping:
+                t.translation = original.translation + lift * (i / steps)
+            else:
+                t.rotation = ue.Rotator(yaw=sign * i).quaternion() * original.rotation
+            h.set_global_transform(goal, t)
+            assert rig_instance.execute("Forwards Solve")
+            actual = h.get_global_transform(bone(joint))
+            shift = actual.translation - t.translation
+            # Only forward clearance is permitted. Keep the input and planted foot intact.
+            assert (h.get_global_transform(goal).translation - t.translation).length() < .001
+            assert (shift - forward * shift.dot(forward)).length() < .001
+            assert -.001 <= shift.dot(forward) <= (15 if stepping else 6)
+            if stepping:
+                assert (h.get_global_transform(bone(other)).translation - rest[other].translation).length() < .001
+            else:
+                assert abs(actual.rotation.rotator().yaw - sign * i) < .001
+            posed = deformation.estimate(points, weights, rest, h)
+            metrics, marks = surface.measure(posed)
+            assert not metrics["intersection_check_limited"] and not marks, (name, sign, i, metrics)
+
+        assert shift.length() > 1 and h.contains(channel)
+        ue.log(f"MTRTEST CLEARANCE {name} {joint} sign={sign} samples={steps+1} offset_cm={shift.length():.5f}")
+        for amount in (0., .5, 1.):
+            h.set_control_value(channel, h.make_control_value_from_float(amount))
+            assert rig_instance.execute("Forwards Solve")
+            applied = h.get_global_transform(bone(joint)).translation - t.translation
+            assert (applied - shift * amount).length() < .001
+            if amount == 0:
+                raw = deformation.estimate(points, weights, rest, h)
+                metrics, _ = surface.measure(raw)
+                assert metrics["new_intersections"] > 0 and not metrics["intersection_check_limited"]
+                ue.log(f"MTRTEST BYPASS {name} {joint} sign={sign} pairs={metrics['new_intersections']}")
+        assert rig_instance.execute("Backwards Solve") and rig_instance.execute("Forwards Solve")
+        baked = deformation.estimate(points, weights, rest, h)
+        assert max(map(dist, posed, baked)) < .01
+
+
 def run():
     root = Path(__file__).resolve().parent
     output = "/Game/MeshToRigChecks_" + uuid4().hex[:8]
@@ -260,6 +322,14 @@ def run():
             assert report["status"] == "pass", report["warnings"]
         assert instance.execute("Backwards Solve")
         stress = rig.stress_test(mesh, bp, guides)
+        if path.stem in ("Woman", "StagBeetle"):
+            assert stress["status"] == "adjusted" and not stress["warnings"], stress["warnings"]
+            case = "lift_foot_l" if path.stem == "Woman" else "head_turn"
+            assert set(stress["adjustments"]) == {case}
+            metrics = stress["poses"][case]
+            if path.stem == "Woman":
+                assert metrics["solver_error_cm"] < .001 and metrics["target_error_cm"] > 1
+            check_clearance(path.stem, mesh, bp, guides)
         poses += len(stress["poses"])
         if stress["warnings"]:
             review.append(path.stem)

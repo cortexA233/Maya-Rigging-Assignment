@@ -1,0 +1,286 @@
+{
+  "engine": "UE 5.8.3",
+  "plugin": "Mesh to Rig 1.5",
+  "zip_sha256": "6431f8c0f9dcbfd368e9db7934e49bb997210daaf4e94355a9a5f9948789f517",
+  "units": "cm",
+  "models": {
+    "Man": {
+      "source": "Man_Quaternius/Man.glb",
+      "sha256": "f263141af4a699ebd16e74e63e320b792d607121aeeee34ffd9b9b7806e226d3",
+      "profile": "Biped",
+      "joints": 19,
+      "poses": 6,
+      "basic": "pass",
+      "stress": "pass",
+      "crossings_1_4": {},
+      "crossings_1_5": {},
+      "adjustments": {},
+      "peak_solver_error_cm": 3.6070105819693793e-07
+    },
+    "Woman": {
+      "source": "Woman_Quaternius/Woman.glb",
+      "sha256": "415763f4cf6659d72d1eb294e6aa4f5503217a3b5a8a22098e2fe495b1234f5f",
+      "profile": "Biped",
+      "joints": 19,
+      "poses": 6,
+      "basic": "pass",
+      "stress": "adjusted",
+      "crossings_1_4": {
+        "lift_foot_l": 58
+      },
+      "crossings_1_5": {},
+      "adjustments": {
+        "lift_foot_l": {
+          "requested_cm": [
+            -1.9725842311453545,
+            2.0289813478496477,
+            32.724490258739394
+          ],
+          "actual_cm": [
+            9.493994245495216,
+            2.0289811674600404,
+            32.72448990046972
+          ],
+          "resolved_cm": [
+            9.493994245495216,
+            2.0289811674600404,
+            32.72448990046972
+          ],
+          "target_error_cm": 11.466578476640578,
+          "solver_error_cm": 0.0,
+          "clearance_cm": 11.466578476640578
+        }
+      },
+      "peak_solver_error_cm": 5.500282341518684e-07
+    },
+    "Fox_Static": {
+      "source": "Fox_Khronos/Fox_Static.glb",
+      "sha256": "ea93a86b89049e2bb3bc729c87dad8c41ea1b643541c95527ad198b12fccb4dc",
+      "profile": "Quadruped",
+      "joints": 21,
+      "poses": 6,
+      "basic": "pass",
+      "stress": "pass",
+      "crossings_1_4": {},
+      "crossings_1_5": {},
+      "adjustments": {},
+      "peak_solver_error_cm": 4.1483282261061275e-07
+    },
+    "ShibaInu": {
+      "source": "ShibaInu_Quaternius/ShibaInu.glb",
+      "sha256": "76d8a505df6e40f9d0d488c191719c7f90dc55e6dc61f5a7ae842ccf2c65306d",
+      "profile": "Quadruped",
+      "joints": 17,
+      "poses": 6,
+      "basic": "pass",
+      "stress": "pass",
+      "crossings_1_4": {},
+      "crossings_1_5": {},
+      "adjustments": {},
+      "peak_solver_error_cm": 2.325954057570142e-07
+    },
+    "WorkerAnt": {
+      "source": "WorkerAnt_mujtaba-io/WorkerAnt.glb",
+      "sha256": "8e96a06506f271f7331c764405881e9053f82f14603e8a628c370e7caf50eb99",
+      "profile": "Hexapod",
+      "joints": 27,
+      "poses": 8,
+      "basic": "pass",
+      "stress": "pass",
+      "crossings_1_4": {},
+      "crossings_1_5": {},
+      "adjustments": {},
+      "peak_solver_error_cm": 0.00018355597503827236
+    },
+    "StagBeetle": {
+      "source": "StagBeetle_Vinish/StagBeetle.glb",
+      "sha256": "6a8815e4ff584fab1f83b3c9fd51f1f8bd08e7874ef521736b9bbf8b42ec5ac5",
+      "profile": "Hexapod",
+      "joints": 21,
+      "poses": 8,
+      "basic": "pass",
+      "stress": "adjusted",
+      "crossings_1_4": {
+        "head_turn": 26
+      },
+      "crossings_1_5": {},
+      "adjustments": {
+        "head_turn": {
+          "requested_cm": [
+            0.0,
+            51.75088073730468,
+            38.758777885437006
+          ],
+          "actual_cm": [
+            0.0,
+            56.29268314361572,
+            38.758777885437006
+          ],
+          "target_error_cm": null,
+          "solver_error_cm": null,
+          "clearance_cm": 4.541802406311035
+        }
+      },
+      "peak_solver_error_cm": 6.715388097955576e-07
+    },
+    "Spider_Static": {
+      "source": "Spider_Quaternius/Spider_Static.glb",
+      "sha256": "9c7c860dc998cd2acdec856b3545767de1066eace06741c0e26542a3cf739e3c",
+      "profile": "Spider",
+      "joints": 27,
+      "poses": 10,
+      "basic": "pass",
+      "stress": "pass",
+      "crossings_1_4": {},
+      "crossings_1_5": {},
+      "adjustments": {},
+      "peak_solver_error_cm": 1.7404175053438555e-06
+    },
+    "BlockSpider": {
+      "source": "BlockSpider_jeremy/BlockSpider.glb",
+      "sha256": "7b30a6ae5881eb0b8e034409e263ae69ffbee88a60275cc39c1cdc79060a96c6",
+      "profile": "Spider",
+      "joints": 27,
+      "poses": 10,
+      "basic": "pass",
+      "stress": "pass",
+      "crossings_1_4": {},
+      "crossings_1_5": {},
+      "adjustments": {},
+      "peak_solver_error_cm": 9.359795947592873e-07
+    },
+    "sedan": {
+      "source": "Sedan_Kenney/sedan.fbx",
+      "sha256": "0affa82e6b09440844b2d69dfccfa1ec962e5915b08c2740efe9abe3964ac579",
+      "profile": "Vehicle",
+      "joints": 5,
+      "poses": 3,
+      "basic": "pass",
+      "stress": "pass",
+      "crossings_1_4": {},
+      "crossings_1_5": {},
+      "adjustments": {},
+      "peak_solver_error_cm": 0
+    },
+    "Pickup": {
+      "source": "Pickup_Quaternius/Pickup.fbx",
+      "sha256": "c3218c37f09baf89a5fe35121f29052bfcb2b9bb5ba53067da26effc4b68cd9e",
+      "profile": "Vehicle",
+      "joints": 5,
+      "poses": 3,
+      "basic": "pass",
+      "stress": "pass",
+      "crossings_1_4": {},
+      "crossings_1_5": {},
+      "adjustments": {},
+      "peak_solver_error_cm": 0
+    },
+    "Fish": {
+      "source": "Fish_Quaternius/Fish.glb",
+      "sha256": "c403307138a8b131315a0314c319c1dbc4130c157b51747b4c10736b0c0b5536",
+      "profile": "Chain",
+      "joints": 8,
+      "poses": 3,
+      "basic": "pass",
+      "stress": "pass",
+      "crossings_1_4": {},
+      "crossings_1_5": {},
+      "adjustments": {},
+      "peak_solver_error_cm": 0
+    },
+    "Snake": {
+      "source": "Snake_Quaternius/Snake.glb",
+      "sha256": "948a294d7f4d08a93b16a3e9e6798e554ffb7d4c6cbd47ed0f3e48f26b9ede1f",
+      "profile": "Chain",
+      "joints": 8,
+      "poses": 3,
+      "basic": "pass",
+      "stress": "pass",
+      "crossings_1_4": {},
+      "crossings_1_5": {},
+      "adjustments": {},
+      "peak_solver_error_cm": 0
+    },
+    "DeskLamp": {
+      "source": "DeskLamp_Quaternius/DeskLamp.glb",
+      "sha256": "5ea86e46a2fc36f86500fa6a97dc529dc3464189dc34e586375bae3ee5f68075",
+      "profile": "Custom",
+      "joints": 2,
+      "poses": 3,
+      "basic": "pass",
+      "stress": "pass",
+      "crossings_1_4": {},
+      "crossings_1_5": {},
+      "adjustments": {},
+      "peak_solver_error_cm": 0
+    },
+    "DeskFan": {
+      "source": "DeskFan_CreativeTrio/DeskFan.glb",
+      "sha256": "0b7abb4832c96c748a0bf23ca58a553bd4239eb6cf251da4cf4a2e98f325ec13",
+      "profile": "Custom",
+      "joints": 2,
+      "poses": 3,
+      "basic": "pass",
+      "stress": "pass",
+      "crossings_1_4": {},
+      "crossings_1_5": {},
+      "adjustments": {},
+      "peak_solver_error_cm": 0
+    }
+  },
+  "sweeps": [
+    {
+      "model": "Woman",
+      "joint": "foot_l",
+      "direction": 1,
+      "samples": 21,
+      "peak_clearance_cm": 11.46658,
+      "intersections_at_peak_disabled": 58,
+      "intersections_enabled": 0
+    },
+    {
+      "model": "Woman",
+      "joint": "foot_r",
+      "direction": -1,
+      "samples": 21,
+      "peak_clearance_cm": 11.46658,
+      "intersections_at_peak_disabled": 58,
+      "intersections_enabled": 0
+    },
+    {
+      "model": "StagBeetle",
+      "joint": "head",
+      "direction": 1,
+      "samples": 26,
+      "peak_clearance_cm": 4.5418,
+      "intersections_at_peak_disabled": 26,
+      "intersections_enabled": 0
+    },
+    {
+      "model": "StagBeetle",
+      "joint": "head",
+      "direction": -1,
+      "samples": 26,
+      "peak_clearance_cm": 4.5418,
+      "intersections_at_peak_disabled": 28,
+      "intersections_enabled": 0
+    }
+  ],
+  "summary": {
+    "basic_pass": 14,
+    "stress_poses": 78,
+    "unchanged_targets": 76,
+    "with_clearance": 2,
+    "geometry_warnings": 0,
+    "extra_forward_steps": 4,
+    "extra_sample_evaluations": 94
+  },
+  "root_space_test": {
+    "yaw_degrees": [
+      63,
+      -125
+    ],
+    "scale": 1.25,
+    "max_error_cm": 0.0016122621956191623
+  }
+}

@@ -6,6 +6,7 @@ from pathlib import Path
 import unreal as ue
 
 from .binding import skin_geometry
+from .clearance import target_key
 from .controls import bone
 from .guides import bounds
 from .skinning import detached_limbs, shoulder_spans, standing_legs
@@ -14,6 +15,20 @@ from .topology import Topology
 
 def control(name):
     return ue.RigElementKey(type=ue.RigElementType.CONTROL, name=name)
+
+
+def ik_metrics(hierarchy, end, requested):
+    """Keep the raw control discrepancy separate from a solver miss."""
+    actual = hierarchy.get_global_transform(bone(end)).translation
+    target = target_key(end)
+    resolved = requested
+    if hierarchy.contains(target) and hierarchy.contains(control("foot_clearance")):
+        resolved = hierarchy.get_global_transform(target).translation
+    return dict(target_error_cm=(actual - requested).length(),
+                solver_error_cm=(actual - resolved).length(),
+                clearance_cm=(resolved - requested).length(),
+                requested_cm=requested.to_tuple(), resolved_cm=resolved.to_tuple(),
+                actual_cm=actual.to_tuple())
 
 
 def estimate(points, weights, initial, hierarchy):
@@ -141,9 +156,9 @@ def audit_deformation(mesh, rig, guides, offsets=None):
         movement = [dist(a, b) for a, b in zip(points, posed)]
         worst = max(fixed, key=movement.__getitem__, default=None)
         drift = movement[worst] if worst is not None else None
-        error = (h.get_global_transform(bone(name)).translation - t.translation).length() if limb else None
+        metrics = ik_metrics(h, name, t.translation) if limb else {}
         probe = dict(protected_vertices=len(fixed), max_drift_cm=drift, worst_vertex=worst,
-                     max_motion_cm=max(movement), ik_error_cm=error)
+                     max_motion_cm=max(movement), ik_error_cm=metrics.get("target_error_cm"), **metrics)
         if limb:
             probe["target_offset_cm"] = delta.to_tuple()
         report["probes"][name] = probe
@@ -151,7 +166,7 @@ def audit_deformation(mesh, rig, guides, offsets=None):
             report["warnings"].append(f"{name}: no protected reference vertices.")
         if drift is not None and drift > tolerance:
             report["warnings"].append(f"{name}: protected vertex {worst} moved {drift:.3f} cm.")
-        if max(movement) < tolerance or error is not None and error > tolerance:
+        if max(movement) < tolerance or metrics.get("solver_error_cm", 0) > tolerance:
             report["warnings"].append(f"{name}: verify target reach and driven geometry.")
     report["status"] = "review" if report["warnings"] else "pass" if probes else "no_ik_or_wheels"
     return report

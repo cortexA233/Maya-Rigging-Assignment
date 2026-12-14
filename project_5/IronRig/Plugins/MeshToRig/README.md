@@ -1,4 +1,4 @@
-# Mesh to Rig 1.4
+# Mesh to Rig 1.5
 
 [简体中文](README.zh-CN.md)
 
@@ -13,6 +13,17 @@ Mesh to Rig is an Unreal Engine 5.8 editor plugin. It fits joints to an unrigged
 5. Choose **Mesh to Rig → Build from Guides** to use the adjusted positions. **Clear Guides** discards the preview and restores the camera. The preview uses temporary actors and may mark the current level as modified. Finish or clear the preview before switching levels.
 
 The plugin reads the editor language at startup. Its labels, tooltips and guide prompts use English by default and Chinese in a Chinese-language editor. Restart UE after changing the editor language. Profile identifiers and control names stay consistent across languages.
+
+## Adjust clearance in Sequencer
+
+Regenerate from the original Static Mesh to add the new controls. Existing rigs keep their original behavior. Select **root_ctrl** and look for the following animation channels on compatible rigs. Both default to 1. Set the value to 0 for exact input placement, or key an intermediate value to blend the effect.
+
+- **foot_clearance** applies to smooth or Auto bipeds with two separate two-bone legs and standard landmarks. When a raised IK goal approaches the other IK goal, the rig adds a forward offset based on lower-leg width and depth. The planted foot stays in place. The offset is in root space and does not move the input control. Disable it for precise contact with a prop or while matching an existing foot track.
+- **head_clearance** applies to a rigid head shell attached directly to the thorax of a segmented multi-legged model. Turning the head adds a short forward slide in thorax space. It preserves the requested rotation. The slide is bounded by 8.5% of the largest rigid head part's width.
+
+These are native RigVM operations. They use rest geometry and control positions and do not query scene collisions. Check unusually large angles, backward steps and different proportions in motion. Backwards Solve bakes the resulting pose to FK and resets clearance channels to zero to avoid applying the offsets twice.
+
+**Inspect Binding** lists adjustments separately from geometry warnings. The stress JSON reports raw IK control distance (`target_error_cm`), the applied offset (`clearance_cm`) and the remaining error against the resolved target (`solver_error_cm`). A pose with a deliberate offset can have a large raw distance. A missed resolved target still triggers a warning. A report with adjustments and no warnings has status `adjusted`.
 
 ## Inspect weights, axes and difficult poses
 

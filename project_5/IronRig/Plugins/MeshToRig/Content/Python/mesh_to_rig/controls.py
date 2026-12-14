@@ -4,6 +4,7 @@ from math import radians
 import unreal as ue
 
 from .guides import orient
+from .clearance import Clearance, fit_feet, fit_head, target_key
 
 
 CENTER = ue.LinearColor(1, 0.62, 0.045, 1)
@@ -160,17 +161,31 @@ class RigBuilder:
         ik.set_effector_transform = False
         return ik, "EffectorTransform", []
 
-    def limb(self, limb, pole_position, controls, color, scale):
+    def goal(self, limb, color, scale):
+        if limb.end not in self.goals:
+            self.goals[limb.end] = self.control(limb.end + "_ik_ctrl", self.root, self.rest(bone(limb.end)),
+                                               color, "Box", self.span * .085 * scale)
+        return self.goals[limb.end]
+
+    def limb(self, limb, pole_position, controls, color, scale, guides):
         end = bone(limb.end)
-        goal = self.control(limb.end + "_ik_ctrl", self.root, self.rest(end),
-                            color, "Box", self.span * 0.085 * scale)
+        goal = self.goal(limb, color, scale)
+        target = goal
+        if limb.end in self.feet:
+            other, width, depth = self.feet[limb.end]
+            other_color = LEFT if other.end.endswith("_l") else RIGHT
+            opposite = self.goal(other, other_color, guides.modules[other.end].get("scale", 1))
+            target = self.controller.add_null(target_key(limb.end).name, self.root, self.rest(end))
+            other_ik = self.channel(other.end + "_ik", float(other.default_ik), (0, 1))
+            amount = self.channel("foot_clearance", 1., (0, 1))
+            Clearance(self, guides.axes).step(goal, opposite, width, depth, amount, other_ik, target)
         if len(limb.joints) > 3:
             ik, pin, extras = self.fabrik_solver(limb)
         else:
             ik, pin, extras = self.two_bone_solver(limb, pole_position, color, scale)
         channel = self.channel(limb.end + "_ik", float(limb.default_ik), (0, 1))
         weight = self.read_channel(channel, -550)
-        effector = self.forward.read(goal)
+        effector = self.forward.read(target)
         solver = self.forward.append(ik)
         if len(limb.joints) > 3:
             # Precision is a constant RigVM pin and read-only on the Python struct.
@@ -214,7 +229,10 @@ class RigBuilder:
         setter.item = bone(name)
         graph.link(composed, "Result", graph.append(setter), "Value")
 
-    def build(self, guides, poles, ground):
+    def build(self, guides, poles, ground, plan):
+        self.goals = {}
+        self.feet = fit_feet(plan)
+        head_width = fit_head(plan)
         self.root = self.fk("root", ue.RigElementKey(), WORLD, "Octagon", self.span * 0.43, ground)
         controls = {"root": self.root}
         tips = {limb.end: limb for limb in guides.limbs}
@@ -241,7 +259,10 @@ class RigBuilder:
                 shape, size = "Box", spec["radius_cm"] * 0.75
             controls[name] = self.fk(name, space, color, shape, size * scale)
             if name in tips:
-                self.limb(tips[name], poles.get(name), controls, color, scale)
+                self.limb(tips[name], poles.get(name), controls, color, scale, guides)
+            elif name == "head" and head_width:
+                amount = self.channel("head_clearance", 1., (0, 1))
+                Clearance(self, guides.axes).head(controls[name], bone(name), space, head_width, amount)
             elif name in wheels:
                 self.wheel(name, spec, controls[name], guides.axes)
         self.asset.set_auto_vm_recompile(True)

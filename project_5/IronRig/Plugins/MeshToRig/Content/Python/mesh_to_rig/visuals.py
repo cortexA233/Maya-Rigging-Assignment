@@ -125,7 +125,8 @@ class Overlay:
             raise ValueError(ui_text("Inspect a generated Skeletal Mesh first. Rebuild after guide changes.",
                                      "请先检查已生成的骨骼网格。修改关节后请重新生成。"))
         poses = self.result.report["poses"]
-        names = sorted(poses, key=lambda n: not bool(poses[n]["findings"]))
+        adjustments = self.result.report["adjustments"]
+        names = sorted(poses, key=lambda n: (not poses[n]["findings"], n not in adjustments))
         name = names[(names.index(self.pose) + step) % len(names)] if self.pose in names else names[0]
         stats, marks, points = self.result.inspect(name)
         self.view.clear_parts()
@@ -138,6 +139,8 @@ class Overlay:
             for i in marks.get(category, ()):
                 colors[i] = color
         label = f"Pose {names.index(name)+1}/{len(names)} | {name} | " + (", ".join(marks) or "No flagged vertices")
+        if name in adjustments:
+            label += ui_text(f" | Clearance {adjustments[name]:.2f} cm", f" | 避让 {adjustments[name]:.2f} cm")
         self.paint(points, self.result.faces, colors, label)
         self.pose = name
         for actor in (*self.view.markers.values(), *self.view.links.values()):
