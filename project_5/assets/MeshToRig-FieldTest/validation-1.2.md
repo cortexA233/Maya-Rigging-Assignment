@@ -2,6 +2,24 @@
 
 Unreal Engine 5.8.3 · [Source models, credits and 1.1 recording](report.md) · [Full probe data](deformation-1.2.json)
 
+## Acceptance recording
+
+[Watch the v1.2 recording](MeshToRig-1.2-Acceptance-EN.mp4) · [Optional Simplified Chinese subtitles](MeshToRig-1.2-Acceptance-EN.zh-CN.srt)
+
+This is an edited capture of the UE editor driven by Python with keyed Sequencer motion. The three external models start with no bones or skin weights. The main playback shots use v1.2 automatic fits. The split screens replay the old and new rigs with identical control inputs. The fox and spider comparisons hold the reviewed guide positions fixed. The sedan uses automatic fits in both versions.
+
+| Start | Check |
+| --- | --- |
+| 00:14 | Fox paw isolation |
+| 00:49 | Spider leg regions, branch editing and facial stability |
+| 01:30 | Sedan plates and tail lights during wheel roll |
+| 02:03 | Deliberate rover roof misassignment and recovery |
+| 02:26 | Four-link FABRIK, reachable and out-of-range targets |
+| 02:57 | FK chain, hexapod and biped playback |
+| 03:37 | Probe results and model credits |
+
+The 26 checks cover only the three external models and their six v1.2 builds. The roof fault, FABRIK reach and remaining profiles are separate examples. The FK-only tube is a visual check.
+
 ## Independent motion checks
 
 Both versions ran the same native control inputs in fresh Control Rig instances. For each pose, the checker read the generated mesh weights and evaluated linear skinning with the rig's bone transforms. Distances below refer to the **largest unintended displacement** among protected vertices, in centimeters.
