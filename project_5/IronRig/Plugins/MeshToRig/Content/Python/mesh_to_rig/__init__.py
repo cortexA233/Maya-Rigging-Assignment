@@ -5,6 +5,7 @@ import unreal as ue
 
 from .binding import add_bones, bind_weights, limb_frames, read_mesh, seed_skeleton
 from .controls import RigBuilder
+from .deformation import audit_deformation
 from .guides import Guides, Surface, bounds, midpoint
 from .profiles import PROFILES, register_profile
 

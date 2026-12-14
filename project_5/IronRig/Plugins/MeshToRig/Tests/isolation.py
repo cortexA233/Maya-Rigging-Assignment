@@ -66,6 +66,13 @@ def run():
             mesh, bp = rig.generate(source, guides=g, skin=mode, output="/Game/TestIsolation")
             assert bp.create_control_rig().execute("Forwards Solve")
             check(name, mesh, g)
+            offsets = {"Fox": {"front_foot_l": (0, 10, 12)}, "Spider": {"foot_01_l": (0, -23, 49)}}
+            report = rig.audit_deformation(mesh, bp, g, offsets.get(name))
+            assert report["status"] == "pass", report["warnings"]
+            for probe in report["probes"].values():
+                assert probe["max_drift_cm"] < .001 and probe["max_motion_cm"] > 1
+            from mesh_to_rig.deformation import save_report
+            save_report(report)
             ue.log(f"MTRTEST ISOLATION PASS {choice} {mesh.get_path_name()}")
 
 

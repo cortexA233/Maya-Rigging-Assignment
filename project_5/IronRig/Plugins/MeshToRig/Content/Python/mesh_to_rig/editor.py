@@ -7,6 +7,7 @@ import unreal as ue
 from . import fit, generate
 from . import guide_editor
 from .binding import read_mesh
+from .deformation import audit_deformation, save_report
 from .guides import bounds
 from .topology import Topology
 from .localization import ui_text
@@ -285,8 +286,19 @@ def create(source, guides, skin, output, profile="Biped", facing="+X", segments=
     message = ui_text("Building the skeleton, skin weights and Control Rig…", "正在生成骨架、蒙皮和 Control Rig…")
     with ue.ScopedSlowTask(1, message) as progress:
         progress.make_dialog(False)
+        if guides is None:
+            guides = fit(source, profile, facing, segments)
         mesh, rig = generate(source, profile, facing, segments, skin, guides, output)
     clear_preview()
+    try:
+        report = audit_deformation(mesh, rig, guides)
+        path = save_report(report)
+        if report["warnings"]:
+            ue.EditorDialog.show_message("Mesh to Rig", ui_text(
+                f"Rig built. Review the deformation warnings in {path}",
+                f"绑定已生成。请查看变形检测报告中的警告：{path}"), ue.AppMsgType.OK)
+    except Exception:
+        ue.log_warning("Mesh to Rig: assets saved, deformation check failed. " + traceback.format_exc())
     ue.EditorAssetLibrary.sync_browser_to_objects([rig.get_path_name(), mesh.get_path_name()])
     ue.get_editor_subsystem(ue.AssetEditorSubsystem).open_editor_for_assets([rig])
 

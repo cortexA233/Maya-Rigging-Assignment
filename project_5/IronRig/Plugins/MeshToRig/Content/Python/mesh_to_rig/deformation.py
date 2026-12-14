@@ -1,0 +1,144 @@
+"""Non-destructive isolated poses on transient native rigs with linear skin estimates."""
+import json
+from math import dist, pi
+from pathlib import Path
+
+import unreal as ue
+
+from .binding import skin_geometry
+from .controls import bone
+from .guides import bounds
+from .skinning import detached_limbs
+from .topology import Topology
+
+
+def control(name):
+    return ue.RigElementKey(type=ue.RigElementType.CONTROL, name=name)
+
+
+def estimate(points, weights, initial, hierarchy):
+    """Apply the vertex weights read back from UE, independently of the skin solver."""
+    changes = {}
+    for name, rest in initial.items():
+        pose = hierarchy.get_global_transform(bone(name))
+        before, after = rest.rotation, pose.rotation
+        rot = after * ue.Quat(-before.x, -before.y, -before.z, before.w)
+        shift = pose.translation - rot.rotate_vector(rest.translation)
+        if shift.length() < 1e-7 and max(abs(rot.x), abs(rot.y), abs(rot.z)) < 1e-8:
+            continue
+        changes[name] = (rot, shift)
+    result = []
+    for point, row in zip(points, weights):
+        original = ue.Vector(*point)
+        value = original
+        for name, weight in row.items():
+            if name in changes:
+                rotation, shift = changes[name]
+                value = value + (rotation.rotate_vector(original) + shift - original) * weight
+        result.append(value.to_tuple())
+    return result
+
+
+def protected_vertices(topology, guides, chains, detached, active, span):
+    """Use geometry to choose reference vertices. Never infer protection from current weights."""
+    points = topology.points
+    if active in detached:
+        return [i for i in range(len(points)) if topology.part_at[i] != detached[active]]
+    targets = {l.end: guides.positions[l.end] for l in chains}
+    low = min(p[2] for p in points)
+    fixed = []
+    for i, point in enumerate(points):
+        distance, closest = min((dist(point, tip), key) for key, tip in targets.items())
+        if closest != active and distance <= span * (.085 if point[2] < low + .015 * span else .015):
+            fixed.append(i)
+    return fixed
+
+
+def audit_deformation(mesh, rig, guides, offsets=None):
+    """Drive one target at a time. Optional offsets map IK end names to mesh-space cm."""
+    guides.validate()
+    if rig.get_preview_mesh() != mesh:
+        raise ValueError("Choose the generated rig and its matching preview mesh.")
+    skin = ue.SkinWeightModifier()
+    if not skin.set_skeletal_mesh(mesh):
+        raise RuntimeError("Could not inspect skin weights.")
+    points, faces = skin_geometry(mesh, skin.get_num_vertices())
+    topology = Topology(points, faces)
+    chains = guides.limbs
+    detached = {limb.end: i for i, limb in detached_limbs(topology, guides).items()}
+    weights = [{str(k): v for k, v in skin.get_vertex_weights(i).items()} for i in range(len(points))]
+    lo, hi = bounds(points)
+    span = max(b - a for a, b in zip(lo, hi))
+    tolerance = max(.01, span * .001)
+    max_sum_error = max(abs(sum(row.values()) - 1) for row in weights)
+    report = dict(mesh=mesh.get_path_name(), rig=rig.get_path_name(), vertices=len(points),
+                  method="Isolated native solves / linear skin estimate in cm", tolerance_cm=tolerance,
+                  max_weight_sum_error=max_sum_error, probes={}, warnings=[])
+    if max_sum_error > .0002 or any(not row or len(row) > 4 or set(row) - guides.positions.keys() for row in weights):
+        report["warnings"].append("Check the weight sums, bone names and influence counts.")
+    offsets = offsets or {}
+    if set(offsets) - {limb.end for limb in chains}:
+        raise ValueError("Probe offsets must refer to IK end guides.")
+    wheels = {k: v["radius_cm"] for k, v in guides.modules.items() if v["label"] == "Wheel"}
+    probes = [(limb.end, limb) for limb in chains]
+    if wheels:
+        probes.append(("travel_cm", None))
+    for name, limb in probes:
+        instance = rig.create_control_rig()
+        if not instance.execute("Forwards Solve"):
+            raise RuntimeError("Could not execute the rig.")
+        h = instance.get_hierarchy()
+        initial = {n: h.get_global_transform(bone(n)) for n in guides.positions}
+        if any(dist(t.translation.to_tuple(), guides.positions[n]) > tolerance for n, t in initial.items()):
+            raise ValueError("Guide positions do not match the generated skeleton.")
+        if limb:
+            target = control(name + "_ik_ctrl")
+            t = h.get_global_transform(target)
+            base, end = initial[limb.start].translation, initial[name].translation
+            delta = ue.Vector(*offsets[name]) if name in offsets else (base - end) * .12
+            if len(limb.joints) > 3 and name not in offsets:
+                direction = (end - base).normal()
+                up = ue.Vector(0, 0, 1) if abs(direction.z) < .9 else ue.Vector(1, 0, 0)
+                delta = delta + (up - direction * up.dot(direction)) * ((end - base).length() * .1)
+            t.translation = end + delta
+            h.set_control_value(control(name + "_ik"), h.make_control_value_from_float(1.0))
+            h.set_global_transform(target, t)
+            fixed = protected_vertices(topology, guides, chains, detached, name, span)
+        else:
+            # Anything outside the wheel envelopes must stay with the body.
+            h.set_control_value(control("travel_cm"), h.make_control_value_from_float(min(wheels.values()) * pi / 2))
+            fixed = [i for i, p in enumerate(points) if all(
+                dist(p, guides.positions[n]) > 1.5 * r for n, r in wheels.items())]
+        if not instance.execute("Forwards Solve"):
+            raise RuntimeError(f"Could not evaluate {name}.")
+        posed = estimate(points, weights, initial, h)
+        movement = [dist(a, b) for a, b in zip(points, posed)]
+        worst = max(fixed, key=movement.__getitem__, default=None)
+        drift = movement[worst] if worst is not None else None
+        error = (h.get_global_transform(bone(name)).translation - t.translation).length() if limb else None
+        probe = dict(protected_vertices=len(fixed), max_drift_cm=drift, worst_vertex=worst,
+                     max_motion_cm=max(movement), ik_error_cm=error)
+        if limb:
+            probe["target_offset_cm"] = delta.to_tuple()
+        report["probes"][name] = probe
+        if not fixed and (len(chains) > 1 or not limb):
+            report["warnings"].append(f"{name}: no protected reference vertices.")
+        if drift is not None and drift > tolerance:
+            report["warnings"].append(f"{name}: protected vertex {worst} moved {drift:.3f} cm.")
+        if max(movement) < tolerance or error is not None and error > tolerance:
+            report["warnings"].append(f"{name}: verify target reach and driven geometry.")
+    report["status"] = "review" if report["warnings"] else "pass" if probes else "no_ik_or_wheels"
+    return report
+
+
+def save_report(report):
+    directory = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_saved_dir())) / "MeshToRig"
+    directory.mkdir(parents=True, exist_ok=True)
+    name = report["mesh"].split(".")[0].removeprefix("/Game/").replace("/", "_")
+    path = directory / (name + ".json")
+    path.write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf-8")
+    log = ue.log_warning if report["warnings"] else ue.log
+    log(f"Mesh to Rig: deformation check {report['status']} · {path}")
+    for line in report["warnings"]:
+        log("Mesh to Rig: " + line)
+    return path
