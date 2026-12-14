@@ -31,7 +31,7 @@ def execute():
         assert read_setup(mesh)[0].get_path_name() == data["source"]
         assert bp.create_control_rig().execute("Forwards Solve"), name
     features = {}
-    for test in ("motion", "posing", "weight_edit"):
+    for test in ("motion", "posing", "weight_edit", "discovery"):
         features[test] = runpy.run_path(str(tests / (test + ".py")))["run"](results)
     (project / "features.json").write_text(json.dumps(features, allow_nan=False))
     ue.log(f"MTRTEST RELOADED {len(results)}")

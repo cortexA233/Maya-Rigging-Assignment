@@ -1,4 +1,4 @@
-# Mesh to Rig 1.8
+# Mesh to Rig 1.9
 
 [简体中文](README.zh-CN.md)
 
@@ -23,6 +23,10 @@ On newly generated smooth bipeds with ball joints, key `foot_l_roll` and `foot_r
 Select a generated SK and use **Edit Weights on Copy**. Enter final vertex IDs from the motion or stress report, optionally expanding the selection by radius in mesh cm. Set an influence, smooth one ring, mirror to the other side, or lock/unlock vertices. Mirroring swaps `_l` and `_r` within 0.1% of the bounds diagonal. Each operation builds new assets. Keep working on the new mesh. Locks persist there. Topology and vertex order must match. Python can group edits using `edit = mtr.SkinEdits(mesh)`, `edit.paint([42], 'hand_l', .7)`, `edit.lock([42])`, `edit.build()`.
 
 **Twist / volume helper** creates a sibling bone at a joint. It follows half the relative rotation, including bend. Shared parent/child influence moves to the helper. Use on smooth joints, then verify motion. This changes the skeleton and does not create corrective morph targets.
+
+## 1.9 · Review a suggested fit
+
+Select a Static Mesh and choose **Suggest and Review**. Inspect the proposed facing and guides before building. Symmetry, ground contacts and mesh sections drive the suggestion. Symmetric vehicles, nonstanding poses and intersecting branches can be ambiguous. `mtr.recommend(source)` returns the proposal and `mtr.fit_smart(source)` returns editable guides. Existing profiles keep their earlier layouts. The new path can split visible digit groups, trace a raised curled tail or curved vertical chain and find pivots on segmented lamps and fans. It cannot infer separate fingers from a fused mitten. `mtr.fit_extensions(source, guides, 'hand_l', '-Y', -68.)` adds FK branches beyond a mesh-space cut. Adjust parent, signed axis and cut in cm to the model.
 
 ## Install and run
 

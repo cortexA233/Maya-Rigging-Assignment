@@ -318,6 +318,7 @@ def choose(profile):
             "A guide preview is open. Choose Build from Guides or Clear Guides first.",
             "已有一组可编辑关节。请先选 Build from Guides 或 Clear Guides。"))
     clear_preview()
+    smart = profile == "Smart"
     chain = profile == "Chain"
     options = MeshRigChainOptions() if chain else MeshRigOptions()
     selected = [a for a in ue.EditorUtilityLibrary.get_selected_assets() if isinstance(a, ue.StaticMesh)]
@@ -330,17 +331,33 @@ def choose(profile):
     if chain:
         options.joints = 8
         options.skin = MeshRigSkin.SMOOTH
+    title = profile
+    axes = ("+X", "-X", "+Y", "-Y", "+Z", "-Z")
+    if smart:
+        from .discovery import fit_smart, recommend
+        if len(selected) != 1:
+            raise ValueError(ui_text("Select one Static Mesh.", "请选择一个静态网格。"))
+        guess = recommend(selected[0])
+        options.facing = (MeshRigAxis.POS_X, MeshRigAxis.NEG_X, MeshRigAxis.POS_Y, MeshRigAxis.NEG_Y,
+                          MeshRigAxis.POS_Z, MeshRigAxis.NEG_Z)[axes.index(guess["facing"])]
+        options.skin = getattr(MeshRigSkin, guess["skin"].upper())
+        options.review = True
+        title = profile + " · " + guess["profile"]
+        if guess["ambiguous"]:
+            title += ui_text(" · Check facing", " · 请复查朝向")
     dialog = ue.EditorDialogLibraryObjectDetailsViewOptions()
     dialog.show_object_name = False
     dialog.allow_search = False
     dialog.min_width = 560
-    if not ue.EditorDialog.show_object_details_view("Mesh to Rig · " + profile, options, dialog):
+    if not ue.EditorDialog.show_object_details_view("Mesh to Rig · " + title, options, dialog):
         return
-    facing = ("+X", "-X", "+Y", "-Y", "+Z", "-Z")[options.facing.value]
+    facing = axes[options.facing.value]
+    if smart and options.source != selected[0]:
+        raise ValueError("Select the new mesh and reopen Suggest and Review to recalculate.")
     skin = ("Auto", "Smooth", "Rigid")[options.skin.value]
     segments = options.joints if chain else 8
-    if options.review:
-        guides = fit(options.source, profile, facing, segments)
+    if smart or options.review:
+        guides = (fit_smart(options.source, facing=facing) if smart else fit(options.source, profile, facing, segments))
         preview = Preview(options.source, guides, skin, options.output, facing)
         try:
             preview.show()

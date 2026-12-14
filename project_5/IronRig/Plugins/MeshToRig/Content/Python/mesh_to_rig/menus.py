@@ -28,6 +28,9 @@ def populate(menu):
                                 f"import mesh_to_rig.editor as mtr; mtr.run({action!r}, {profile!r})")
         menu.add_menu_entry(section, item)
 
+    entry("Fit", "Smart", ui_text("Suggest and Review…", "自动识别并预览…"),
+          ui_text("Estimate the body type, axis and extra guides from geometry.", "根据几何结构估算模板、方向及附加关节。"),
+          "fit", "Smart")
     for i, name in enumerate(PROFILES):
         entry("Fit", f"Fit{i}", name + "…",
               ui_text("Choose a mesh, axis and skinning mode.", "选择模型、朝向和蒙皮方式"), "fit", name)

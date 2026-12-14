@@ -10,6 +10,7 @@ from .deformation import audit_deformation
 from .stress import stress_test, store_setup
 from .motion import audit_sequence, jump_to_issue
 from .weight_edit import SkinEdits, LOCKS
+from .discovery import fit_extensions, fit_smart, recommend
 from .posing import lock_goal, match_limb, switch_space
 from .guides import Guides, Surface, bounds, midpoint
 from .profiles import PROFILES, register_profile
