@@ -102,6 +102,12 @@ def legs(surface, guides, parent, tag, feet, knees, hip_z, direction):
                 bend = (axis[0] + sign * height * .025, axis[1], bend[2])
         else:
             base = surface.snap((bend[0], bend[1], hip_z), height * 0.09)
+            # Sub-centimeter offsets on an almost straight humanoid leg can
+            # point the knee at the other leg. Keep its bend in the forward plane.
+            t = (bend[2] - ankle[2]) / max(.001, base[2] - ankle[2])
+            axis = interpolate(ankle, base, t)
+            if bend not in surface.spheres and dist(bend, axis) < .025 * height:
+                bend = (axis[0] + .015 * height, axis[1], bend[2])
         if min(dist(base, bend), dist(ankle, bend)) < 0.04 * height:
             raise ValueError("Could not resolve separate hip, knee and ankle pivots.")
         upper = guides.joint(tag + "thigh" + side, parent, base)

@@ -7,6 +7,7 @@ import unreal as ue
 import mesh_to_rig as rig
 from mesh_to_rig import binding, deformation
 from mesh_to_rig.controls import bone
+from mesh_to_rig.guides import orient
 from mesh_to_rig.topology import Topology
 
 
@@ -131,6 +132,14 @@ def run():
         assert len(guides.positions) == count, path
         expected_ik = {"Biped": 4, "Quadruped": 4, "Hexapod": 6, "Spider": 8}
         assert len(guides.limbs) == expected_ik.get(profile, 0), path
+        if profile == "Biped":
+            forward = ue.Vector(*orient((1, 0, 0), guides.axes))
+            for chain in guides.limbs:
+                if chain.end.startswith("foot"):
+                    a, b, c = (ue.Vector(*guides.positions[n]) for n in chain.joints)
+                    line = (c - a).normal()
+                    side = b - a - line * (b - a).dot(line)
+                    assert side.normal().dot(forward) > .95, (path.stem, chain.end)
         if profile == "Vehicle":
             wheels = {n for n, spec in guides.modules.items() if spec["label"] == "Wheel"}
             assert len(wheels) == 4, path
