@@ -1,0 +1,338 @@
+{
+  "engine": "UE 5.8.3",
+  "plugin": "Mesh to Rig 1.4",
+  "zip_sha256": "c8650ab69e4b28bfc043e5a50b88475fd23729c576584d676891c086b9d9b53b",
+  "methods": {
+    "hands": "Maximum displacement in cm of central torso vertices, opposite arm, and minimum palm displacement. Generated weights and linear skinning using native transforms. IK lifts and 25 degree FK rotations.",
+    "stress": "Same 78 stress cases as 1.3. Version 1.4 additionally checks protected body regions. The four forward steps are separate.",
+    "baseline": "Reported 1.3 flags before adding the new drift checks."
+  },
+  "models": {
+    "Man": {
+      "source": "Man_Quaternius/Man.glb",
+      "sha256": "f263141af4a699ebd16e74e63e320b792d607121aeeee34ffd9b9b7806e226d3",
+      "template": "Biped",
+      "joints": 19,
+      "basic": "pass",
+      "poses": 6,
+      "warnings_v13": [],
+      "warnings_v14": [],
+      "new_intersections": {},
+      "peak_protected_drift_cm": 1.1383985134279064e-06
+    },
+    "Woman": {
+      "source": "Woman_Quaternius/Woman.glb",
+      "sha256": "415763f4cf6659d72d1eb294e6aa4f5503217a3b5a8a22098e2fe495b1234f5f",
+      "template": "Biped",
+      "joints": 19,
+      "basic": "pass",
+      "poses": 6,
+      "warnings_v13": [
+        "lift_foot_l: intersection",
+        "crouch: intersection",
+        "head_turn: intersection"
+      ],
+      "warnings_v14": [
+        "lift_foot_l: intersection"
+      ],
+      "new_intersections": {
+        "lift_foot_l": 58
+      },
+      "peak_protected_drift_cm": 7.088830594059585e-07
+    },
+    "Fox_Static": {
+      "source": "Fox_Khronos/Fox_Static.glb",
+      "sha256": "ea93a86b89049e2bb3bc729c87dad8c41ea1b643541c95527ad198b12fccb4dc",
+      "template": "Quadruped",
+      "joints": 21,
+      "basic": "pass",
+      "poses": 6,
+      "warnings_v13": [],
+      "warnings_v14": [],
+      "new_intersections": {},
+      "peak_protected_drift_cm": 1.2837024685282747e-06
+    },
+    "ShibaInu": {
+      "source": "ShibaInu_Quaternius/ShibaInu.glb",
+      "sha256": "76d8a505df6e40f9d0d488c191719c7f90dc55e6dc61f5a7ae842ccf2c65306d",
+      "template": "Quadruped",
+      "joints": 17,
+      "basic": "pass",
+      "poses": 6,
+      "warnings_v13": [
+        "lift_hind_foot_l: intersection"
+      ],
+      "warnings_v14": [],
+      "new_intersections": {},
+      "peak_protected_drift_cm": 5.004738857651136e-07
+    },
+    "WorkerAnt": {
+      "source": "WorkerAnt_mujtaba-io/WorkerAnt.glb",
+      "sha256": "8e96a06506f271f7331c764405881e9053f82f14603e8a628c370e7caf50eb99",
+      "template": "Hexapod",
+      "joints": 27,
+      "basic": "pass",
+      "poses": 8,
+      "warnings_v13": [
+        "lift_foot_01_l: intersection",
+        "lift_foot_02_l: intersection",
+        "lift_foot_03_l: intersection",
+        "lift_foot_01_r: intersection",
+        "lift_foot_02_r: intersection",
+        "lift_foot_03_r: intersection",
+        "crouch: intersection"
+      ],
+      "warnings_v14": [],
+      "new_intersections": {},
+      "peak_protected_drift_cm": 0.00032578425887039997
+    },
+    "StagBeetle": {
+      "source": "StagBeetle_Vinish/StagBeetle.glb",
+      "sha256": "6a8815e4ff584fab1f83b3c9fd51f1f8bd08e7874ef521736b9bbf8b42ec5ac5",
+      "template": "Hexapod",
+      "joints": 21,
+      "basic": "pass",
+      "poses": 8,
+      "warnings_v13": [
+        "head_turn: intersection"
+      ],
+      "warnings_v14": [
+        "head_turn: intersection"
+      ],
+      "new_intersections": {
+        "head_turn": 26
+      },
+      "peak_protected_drift_cm": 2.4922797277563078e-06
+    },
+    "Spider_Static": {
+      "source": "Spider_Quaternius/Spider_Static.glb",
+      "sha256": "9c7c860dc998cd2acdec856b3545767de1066eace06741c0e26542a3cf739e3c",
+      "template": "Spider",
+      "joints": 27,
+      "basic": "pass",
+      "poses": 10,
+      "warnings_v13": [],
+      "warnings_v14": [],
+      "new_intersections": {},
+      "peak_protected_drift_cm": 7.764649880117508e-06
+    },
+    "BlockSpider": {
+      "source": "BlockSpider_jeremy/BlockSpider.glb",
+      "sha256": "7b30a6ae5881eb0b8e034409e263ae69ffbee88a60275cc39c1cdc79060a96c6",
+      "template": "Spider",
+      "joints": 27,
+      "basic": "pass",
+      "poses": 10,
+      "warnings_v13": [],
+      "warnings_v14": [],
+      "new_intersections": {},
+      "peak_protected_drift_cm": 1.940611764654429e-06
+    },
+    "sedan": {
+      "source": "Sedan_Kenney/sedan.fbx",
+      "sha256": "0affa82e6b09440844b2d69dfccfa1ec962e5915b08c2740efe9abe3964ac579",
+      "template": "Vehicle",
+      "joints": 5,
+      "basic": "pass",
+      "poses": 3,
+      "warnings_v13": [],
+      "warnings_v14": [],
+      "new_intersections": {},
+      "peak_protected_drift_cm": 0
+    },
+    "Pickup": {
+      "source": "Pickup_Quaternius/Pickup.fbx",
+      "sha256": "c3218c37f09baf89a5fe35121f29052bfcb2b9bb5ba53067da26effc4b68cd9e",
+      "template": "Vehicle",
+      "joints": 5,
+      "basic": "pass",
+      "poses": 3,
+      "warnings_v13": [],
+      "warnings_v14": [],
+      "new_intersections": {},
+      "peak_protected_drift_cm": 0
+    },
+    "Fish": {
+      "source": "Fish_Quaternius/Fish.glb",
+      "sha256": "c403307138a8b131315a0314c319c1dbc4130c157b51747b4c10736b0c0b5536",
+      "template": "Chain",
+      "joints": 8,
+      "basic": "pass",
+      "poses": 3,
+      "warnings_v13": [],
+      "warnings_v14": [],
+      "new_intersections": {},
+      "peak_protected_drift_cm": 0
+    },
+    "Snake": {
+      "source": "Snake_Quaternius/Snake.glb",
+      "sha256": "948a294d7f4d08a93b16a3e9e6798e554ffb7d4c6cbd47ed0f3e48f26b9ede1f",
+      "template": "Chain",
+      "joints": 8,
+      "basic": "pass",
+      "poses": 3,
+      "warnings_v13": [],
+      "warnings_v14": [],
+      "new_intersections": {},
+      "peak_protected_drift_cm": 0
+    },
+    "DeskLamp": {
+      "source": "DeskLamp_Quaternius/DeskLamp.glb",
+      "sha256": "5ea86e46a2fc36f86500fa6a97dc529dc3464189dc34e586375bae3ee5f68075",
+      "template": "Custom",
+      "joints": 2,
+      "basic": "pass",
+      "poses": 3,
+      "warnings_v13": [],
+      "warnings_v14": [],
+      "new_intersections": {},
+      "peak_protected_drift_cm": 0
+    },
+    "DeskFan": {
+      "source": "DeskFan_CreativeTrio/DeskFan.glb",
+      "sha256": "0b7abb4832c96c748a0bf23ca58a553bd4239eb6cf251da4cf4a2e98f325ec13",
+      "template": "Custom",
+      "joints": 2,
+      "basic": "pass",
+      "poses": 3,
+      "warnings_v13": [],
+      "warnings_v14": [],
+      "new_intersections": {},
+      "peak_protected_drift_cm": 0
+    }
+  },
+  "hand_tests": {
+    "1.3": {
+      "Man": {
+        "vertices": 288,
+        "arms": {
+          "hand_l": {
+            "IK": {
+              "core_peak_cm": 4.3334638,
+              "opposite_peak_cm": 0.0,
+              "palm_min_cm": 14.7396522
+            },
+            "FK": {
+              "core_peak_cm": 2.1849472,
+              "opposite_peak_cm": 0.0,
+              "palm_min_cm": 24.4386254
+            }
+          },
+          "hand_r": {
+            "IK": {
+              "core_peak_cm": 4.0901002,
+              "opposite_peak_cm": 0.0,
+              "palm_min_cm": 14.7396526
+            },
+            "FK": {
+              "core_peak_cm": 1.8667912,
+              "opposite_peak_cm": 0.0,
+              "palm_min_cm": 24.4386253
+            }
+          }
+        }
+      },
+      "Woman": {
+        "vertices": 328,
+        "arms": {
+          "hand_l": {
+            "IK": {
+              "core_peak_cm": 4.7081524,
+              "opposite_peak_cm": 0.0,
+              "palm_min_cm": 13.076407
+            },
+            "FK": {
+              "core_peak_cm": 2.6041865,
+              "opposite_peak_cm": 0.0,
+              "palm_min_cm": 22.9136647
+            }
+          },
+          "hand_r": {
+            "IK": {
+              "core_peak_cm": 5.3021798,
+              "opposite_peak_cm": 6e-07,
+              "palm_min_cm": 13.0764415
+            },
+            "FK": {
+              "core_peak_cm": 2.7580351,
+              "opposite_peak_cm": 6e-07,
+              "palm_min_cm": 22.9135652
+            }
+          }
+        }
+      }
+    },
+    "1.4": {
+      "Man": {
+        "vertices": 288,
+        "arms": {
+          "hand_l": {
+            "IK": {
+              "core_peak_cm": 0.0,
+              "opposite_peak_cm": 0.0,
+              "palm_min_cm": 14.7396522
+            },
+            "FK": {
+              "core_peak_cm": 0.0,
+              "opposite_peak_cm": 0.0,
+              "palm_min_cm": 24.4386254
+            }
+          },
+          "hand_r": {
+            "IK": {
+              "core_peak_cm": 0.0,
+              "opposite_peak_cm": 0.0,
+              "palm_min_cm": 14.7396526
+            },
+            "FK": {
+              "core_peak_cm": 0.0,
+              "opposite_peak_cm": 0.0,
+              "palm_min_cm": 24.4386253
+            }
+          }
+        }
+      },
+      "Woman": {
+        "vertices": 328,
+        "arms": {
+          "hand_l": {
+            "IK": {
+              "core_peak_cm": 0.0,
+              "opposite_peak_cm": 0.0,
+              "palm_min_cm": 13.076407
+            },
+            "FK": {
+              "core_peak_cm": 0.0,
+              "opposite_peak_cm": 0.0,
+              "palm_min_cm": 22.9136647
+            }
+          },
+          "hand_r": {
+            "IK": {
+              "core_peak_cm": 0.0,
+              "opposite_peak_cm": 6e-07,
+              "palm_min_cm": 13.0764415
+            },
+            "FK": {
+              "core_peak_cm": 0.0,
+              "opposite_peak_cm": 6e-07,
+              "palm_min_cm": 22.9135652
+            }
+          }
+        }
+      }
+    }
+  },
+  "recording": {
+    "matched_apexes": 20,
+    "peak_sequencer_vs_solve_cm": 1e-06
+  },
+  "summary": {
+    "basic_pass": 14,
+    "poses": 78,
+    "unflagged": 76,
+    "flagged": 2,
+    "extra_forward_steps_pass": 4,
+    "clean_install_runs": 2
+  }
+}

@@ -15,6 +15,41 @@ def nearest_on_line(p, a, b):
     return tuple(x + min(1, max(0, t)) * d for x, d in zip(a, axis))
 
 
+def shoulder_spans(guides, chains):
+    """Signed half-widths of the upright biped's shoulders in mesh space."""
+    if not {"pelvis", "spine_02", "neck_01"} <= guides.positions.keys():
+        return {}
+    lateral = abs(guides.axes[1]) - 1
+    center = guides.positions["spine_02"][lateral]
+    arms = {}
+    for chain in chains:
+        if guides.parents[chain.start] != "spine_02":
+            continue
+        width = guides.positions[chain.start][lateral] - center
+        if abs(width) > .001 and (guides.positions[chain.end][lateral] - center) / width > 1:
+            arms[chain.end] = (chain, width)
+    return arms
+
+
+def standing_legs(guides, chains):
+    """Standing limbs on a biped or quadruped, with the midline at the parent joint."""
+    if not {"pelvis", "spine_01"} <= guides.positions.keys():
+        return {}
+    lateral = abs(guides.axes[1]) - 1
+    legs = {}
+    for chain in chains:
+        parent = guides.parents[chain.start]
+        if parent not in ("pelvis", "chest"):
+            continue
+        center = guides.positions[parent][lateral]
+        top = guides.positions[chain.start]
+        height = top[2] - guides.positions[chain.end][2]
+        side = top[lateral] - center
+        if height > 0 and all((guides.positions[n][lateral] - center) * side > 0 for n in chain.joints):
+            legs[chain.end] = (top[2], height, center, side)
+    return legs
+
+
 def surface_distances(topology, part, seeds, count=6):
     """Keep the nearest few different bone sources along actual triangle edges."""
     distances = {i: {} for i in part.vertices}
@@ -102,6 +137,19 @@ class SkinPlan:
         self.pivots = guides.positions
         self.rules = guides.skin_rules
         self.chains = guides.limbs
+        self.shoulders = shoulder_spans(guides, self.chains)
+        self.leg_bounds = {}
+        forward = abs(guides.axes[0]) - 1
+        lateral = abs(guides.axes[1]) - 1
+        for end, (top, height, center, side) in standing_legs(guides, self.chains).items():
+            # Below the lowest central surface the two legs separate. A fixed
+            # height cut would split the chest of a low-slung quadruped.
+            station = self.pivots[end][forward]
+            bridge = min((p[2] for p in topology.points
+                          if abs(p[lateral] - center) < .2 * abs(side)
+                          and abs(p[forward] - station) < .65 * height), default=top)
+            split = min(bridge - .02 * height, top - .15 * height)
+            self.leg_bounds[end] = (top + .1 * height, split, center, side)
         self.regions = {n: limb.end for limb in self.chains for n in limb.joints}
         self.distal = {n for limb in self.chains for n in limb.joints[1:]}
         self.roles = {n: self.rules.get(n, {}).get("role", "Auto") for n in self.pivots}
@@ -118,6 +166,8 @@ class SkinPlan:
         branches = topology.trace_legs({c.end: self.pivots[c.end] for c in self.chains},
                                        abs(guides.axes[1]) - 1)
         self.connected = {v: name for name, (members, _) in branches.items() for v in members}
+        self.feet = {c.end: c.joints[-2] for c in self.chains
+                     if c.end in branches and len(c.joints) == 4 and c.joints[-2].startswith("ankle_")}
         self.separate = {n for c in self.solo.values() for n in c.joints}
         if self.segments:
             self.separate.update(self.regions)
@@ -186,11 +236,56 @@ class SkinPlan:
             result[n] = seeds or [a]
         return result
 
-    def allowed(self, owner, candidates, vertex=None):
+    def outside_arm(self, point, arm, width):
+        # A short surface path through the armpit is not evidence that a chest
+        # vertex belongs to the arm. Keep a transition around the shoulder socket.
+        lateral = abs(self.guides.axes[1]) - 1
+        across = (point[lateral] - self.pivots["spine_02"][lateral]) / width
+        if across < .78:
+            return True
+        if across >= 1.4:
+            return False
+        axis = nearest_on_line(point, self.pivots[arm.start], self.pivots[arm.bend])
+        return dist(point, axis) > .6 * abs(width)
+
+    def body_region(self, point, candidates):
+        if self.shoulders and "spine_02" in candidates:
+            if "head" in candidates and self.guides.parents["head"] == "neck_01":
+                neck, head = self.pivots["neck_01"], self.pivots["head"]
+                lateral = abs(self.guides.axes[1]) - 1
+                half = min(abs(width) for _, width in self.shoulders.values())
+                # Keep the skull and facial details together. Leave the lower
+                # part of the neck free for the normal surface blend.
+                if (head[2] > neck[2] and point[2] >= neck[2] + .6 * (head[2] - neck[2])
+                        and abs(point[lateral] - head[lateral]) < half):
+                    return ["head"]
+                chest = self.pivots["spine_02"]
+                if (point[2] < neck[2] - .25 * (neck[2] - chest[2])
+                        or abs(point[lateral] - head[lateral]) > half):
+                    candidates = [n for n in candidates if n != "head"]
+            for arm, width in self.shoulders.values():
+                if self.outside_arm(point, arm, width):
+                    candidates = [n for n in candidates if n not in arm.joints]
+        if self.leg_bounds and "pelvis" in candidates:
+            # Leave room for a soft hip crease but keep the opposite leg and
+            # the back (including a curled tail) out of the limb's influence.
+            lateral = abs(self.guides.axes[1]) - 1
+            blocked = set()
+            for end, (ceiling, split, center, side) in self.leg_bounds.items():
+                if point[2] > ceiling or (point[2] < split and (point[lateral] - center) * side < 0):
+                    blocked.add(end)
+            candidates = [n for n in candidates if self.regions.get(n) not in blocked
+                          and self.guides.parents[n] not in blocked]
+        return candidates
+
+    def allowed(self, owner, candidates, vertex=None, assigned=False):
         rule = self.rules.get(owner, {})
         region = rule.get("region")
         excluded = rule.get("exclude", ())
         role = self.roles[owner]
+        # Apply the same boundary during propagation and one-ring relaxation.
+        if vertex is not None and not assigned and not region and not excluded and role == "Auto":
+            candidates = self.body_region(self.topology.points[vertex], candidates)
         result = []
         for n in candidates:
             if n in excluded:
@@ -223,7 +318,7 @@ class SkinPlan:
             row = costs[i]
             owner = forced or min(row, key=row.get)
             rule = self.rules.get(owner, {})
-            choices = self.allowed(owner, names, i)
+            choices = self.allowed(owner, names, i, assigned=bool(forced))
             if not choices:
                 raise ValueError(f"No eligible influences for {owner}.")
             if ("owner" in rule or rule.get("mode") == "Rigid" or
@@ -235,6 +330,17 @@ class SkinPlan:
                 fixed.add(i)
                 continue
             # Lock the contact patch to the nearest endpoint, including split UV wedges.
+            end = self.connected.get(i)
+            if not forced and end in self.feet and end in choices and self.feet[end] in choices:
+                # On a hinged foot the heel follows the last rotating link.
+                # Pin just the toe ring to the IK target, not the entire foot.
+                heel = self.feet[end]
+                length = dist(self.pivots[end], self.pivots[heel])
+                if dist(point, self.pivots[end]) <= 1.1 * length:
+                    target = end if dist(point, self.pivots[end]) < .15 * length else heel
+                    self.weights[i] = {target: 1.0}
+                    fixed.add(i)
+                    continue
             if tips and point[2] <= self.low[2] + .025 * self.span:
                 tip = min(tips, key=lambda n: dist(point, self.pivots[n]))
                 if tip in choices and dist(point, self.pivots[tip]) < .12 * self.span:
@@ -309,7 +415,7 @@ class SkinPlan:
                 continue
             owner = forced or min(costs[group[0]], key=costs[group[0]].get)
             rule = self.rules.get(owner, {})
-            allowed = set(self.allowed(owner, names, group[0]))
+            allowed = set(self.allowed(owner, names, group[0], assigned=bool(forced)))
             distance = rule.get("blend_distance", 0)
             strengths = {ids[p][0]: 1 / dist(p, point)**1.4 for p in sorted(neighbors)
                          if not distance or dist(p, point) <= distance}

@@ -255,6 +255,28 @@ def arch_legs(surface, pairs):
     return sides
 
 
+def foot_hinge(points, base, bend, tip):
+    """Find a low, projecting foot on a tightly folded, continuous leg."""
+    length = dist(bend, tip)
+    rise = bend[2] - tip[2]
+    if rise <= 0 or length < 1.7 * dist(base, bend):
+        return None
+    # A long final link leaves too little room to fold a two-bone chain.
+    # Require an actual corner in the lower leg, not just a long straight shin.
+    lower = [p for p in points if .04 * rise < p[2] - tip[2] < .30 * rise]
+    if not lower:
+        return None
+    def offset(p):
+        line = interpolate(tip, bend, (p[2] - tip[2]) / rise)
+        return dist(p, line)
+    corner = max(lower, key=offset)
+    ring = [p for p in lower if dist(p, corner) <= .04 * length]
+    ankle = center(ring, None)
+    if (len(set(ring)) >= 3 and offset(ankle) > .10 * length
+            and .13 * length < dist(tip, ankle) < .38 * length):
+        return ankle
+
+
 def multi_leg(surface, pairs):
     """Find separate feet at ground level, then follow each row toward the trunk."""
     length, width, height = surface.size
@@ -278,6 +300,7 @@ def multi_leg(surface, pairs):
                 add_leg(guides, body, number, side, base, bend, foot)
         return guides
     section = surface.section(2, floor + height * 0.08)
+    legs = []
     for side, sign in (("_l", -1), ("_r", 1)):
         feet = sorted((p for p in section if sign * (p[1] - cy) > 0), reverse=True)
         groups = []
@@ -297,30 +320,37 @@ def multi_leg(surface, pairs):
             candidates = [p for p in surface.spheres if sign * (p[1] - cy) > width * .15
                           and p[2] > z and dist(p, estimate) < height * .27]
             bend = min(candidates, key=lambda p: dist(p, estimate), default=estimate)
-            add_leg(guides, body, number, side, base, bend, foot)
+            legs.append((number, side, base, bend, foot))
     topology = Topology(surface.points, surface.triangles)
-    branches = topology.trace_legs({l.end: guides.positions[l.end] for l in guides.limbs}, 1)
-    if branches:
-        for chain in guides.limbs:
-            ids, roots = branches[chain.end]
+    branches = topology.trace_legs({i: row[-1] for i, row in enumerate(legs)}, 1)
+    for i, (number, side, base, bend, foot) in enumerate(legs):
+        ankle = None
+        if branches:
+            ids, roots = branches[i]
             points = [surface.points[i] for i in ids]
-            base = center([surface.points[i] for i in roots], None)
+            hip = center([surface.points[i] for i in roots], None)
             peak = max(p[2] for p in points)
-            bend = center([p for p in points if p[2] >= peak - height * .05], None)
-            if peak > base[2] + .10 * height and dist(base, bend) > height * .12:
-                guides.positions[chain.start] = base
-                guides.positions[chain.bend] = bend
+            knee = center([p for p in points if p[2] >= peak - height * .05], None)
+            if peak > hip[2] + .10 * height and dist(hip, knee) > height * .12:
+                base, bend = hip, knee
                 # Long, splayed toes can extend far beyond the 8% grouping
                 # section. Lock the actual floor contact rather than the shin.
                 low = min(p[2] for p in points)
-                guides.positions[chain.end] = center([p for p in points if p[2] < low + height * .016], None)
+                foot = center([p for p in points if p[2] < low + height * .016], None)
+                ankle = foot_hinge(points, base, bend, foot)
+        add_leg(guides, body, number, side, base, bend, foot, ankle)
     return guides
 
 
-def add_leg(guides, body, number, side, base, bend, foot):
+def add_leg(guides, body, number, side, base, bend, foot, ankle=None):
     suffix = f"_{number:02d}{side}"
     hip = guides.joint("hip" + suffix, body, base)
     knee = guides.joint("knee" + suffix, hip, bend)
+    if ankle is not None:
+        hinge = guides.joint("ankle" + suffix, knee, ankle)
+        tip = guides.joint("foot" + suffix, hinge, foot)
+        guides.label(tip, "FABRIK", links=3)
+        return
     tip = guides.joint("foot" + suffix, knee, foot)
     guides.ik(hip, knee, tip, (0, 0, 1))
 

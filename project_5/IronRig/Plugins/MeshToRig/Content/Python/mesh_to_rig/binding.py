@@ -66,6 +66,9 @@ def limb_frames(guides):
     poles = {}
     for limb in guides.limbs:
         if len(limb.joints) > 3:
+            for start, end in zip(limb.joints, limb.joints[1:]):
+                delta = ue.Vector(*guides.positions[end]) - ue.Vector(*guides.positions[start])
+                rotations[start] = ue.MathLibrary.make_rot_from_x(delta)
             continue
         a, b, c = [ue.Vector(*guides.positions[k]) for k in (limb.start, limb.bend, limb.end)]
         axis = (c - a).normal()

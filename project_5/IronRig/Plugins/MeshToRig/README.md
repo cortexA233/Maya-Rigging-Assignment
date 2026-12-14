@@ -1,4 +1,4 @@
-# Mesh to Rig 1.3
+# Mesh to Rig 1.4
 
 [简体中文](README.zh-CN.md)
 
@@ -20,7 +20,9 @@ The plugin reads the editor language at startup. Its labels, tooltips and guide 
 - After a build, select the generated **Skeletal Mesh** in the Content Browser and choose **Mesh to Rig → Inspect Binding**. This runs additional poses on transient native rig instances and opens the result in the viewport. Use **Next Pose** and **Previous Pose** to cycle through them, starting with flagged poses. Red indicates unexpected motion, gold stretch or compression, orange collapse and purple new crossings. Look for the Pose actor in the Outliner. See the Output Log and `Saved/MeshToRig/*_stress.json` for sample vertices, part keys, influences and adjustment suggestions.
 - Choose **Return to Guides**, select a guide and enable the heat map to see the final stored weights. Editing a guide invalidates the previous inspection. Reopen the heat map to preview new weights. **Build from Guides** writes new assets. **Clear Guides** closes the review. Avoid saving or changing levels with a review open.
 
-Inspect Binding requires a 1.3 build with its original Static Mesh and default Control Rig. The editor records the setup on the generated asset. To inspect an older build, regenerate it or call `mtr.stress_test(mesh, rig, guides)` with the correct original guides. The script returns a JSON-compatible report. Pass `save=False` to skip writing it.
+Inspect Binding reads the saved setup from meshes generated with 1.3 or later. Keep the original Static Mesh and default Control Rig available. The new checks can flag old weights. To apply the new fit and weights, generate again from the Static Mesh. Existing assets stay unchanged. For older builds call `mtr.stress_test(mesh, rig, guides)` with the original guides. Pass `save=False` to skip writing the report.
+
+With the standard biped hierarchy, the solver preserves a shoulder transition while separating the arms from the trunk and the skull from the chest. Hand probes now check the central trunk and opposite arm. Standing leg probes also check the opposite lower leg and the upper body. Keep the standard landmark names and use the correct facing axis. Explicit region and part assignments take priority over these automatic boundaries.
 
 The Inspector samples IK lifts, crouches, head turns, wheel roll with steering, or 25-degree FK rotations as applicable. Edge ratios above 1.8 or below 0.45 and triangle areas below 25% of rest are flagged. The intersection test looks for nonadjacent triangle interiors crossing, excluding tangent, coplanar and existing intersections. Changed triangle pairs on already intersecting separate parts are counted separately. A capped search reports incomplete coverage. Always check clearance and playback for the intended motion.
 
@@ -45,13 +47,13 @@ Use **Mesh to Rig → Create Sample Meshes** to create four original, unrigged m
 | --- | --- | --- |
 | Biped | Symmetrical T-pose or A-pose, legs apart and arms clear of the torso | Torso and limb cross-sections locate the joints. Nearby spherical parts attract the joint pivots. Hands and feet get IK and FK controls. |
 | Quadruped | Standing animal or machine with four separate feet and a clear forward axis | The fitter separates the front and rear leg pairs, fits the torso, neck and head, and adds a tail if detected. Each leg uses a two-bone IK chain. |
-| Hexapod / Spider | Standing, legs spread to the sides. Feet on each side must be separated front to back. | Groups low cross-sections into three or four rows on each side. Estimates hips and knees and snaps to nearby ball joints. Each leg is simplified to two segments. |
+| Hexapod / Spider | Standing, legs spread to the sides. Feet on each side must be separated front to back. | Fits three or four pairs. A folded leg with a distinct projecting foot can receive an ankle and three-link FABRIK. Other legs use two-bone IK. |
 | Vehicle | Four separate, round tire shells on level ground, axles across the vehicle | Finds wheel centers by shell shape and location. Use rigid skinning for mechanical parts. |
 | Chain | A tail, tentacle or prop that extends along one axis without doubling back | The fitter samples 2–64 cross-sections along the selected axis and builds an FK chain through their centers. |
 
 **Auto** uses rigid weights for small mechanical parts and smooth weights for connected surfaces and complete detached limbs. **Smooth** follows triangle edges, blends nearby weights and limits each vertex to four influences. **Rigid** assigns each part to one bone. Use separate tire meshes for Vehicle. A continuous character should use Auto or Smooth.
 
-Quadruped traces the leg pairs up from their ground contacts to reduce interference from low tails. Hexapod and Spider look for separate arched legs, joint caps on segmented limbs, or connected branches traced inward from each foot. When the geometry is ambiguous, check the cross-section estimates. These presets still use simplified two-bone chains. Unmodified monotone FK chains blend by longitudinal position using cubic splines. Some GLB files retain vertex weights after a forced Static Mesh import. Remove old skin and animation in a copy before importing it.
+Quadruped traces the leg pairs up from their ground contacts to reduce interference from low tails. Hexapod and Spider look for separate arched legs, joint caps on segmented limbs, or connected branches traced inward from each foot. Check the ankle fit before building. Extra ankle joints change the hierarchy and may require animation retargeting. Unmodified monotone FK chains blend by longitudinal position using cubic splines. Some GLB files retain vertex weights after a forced Static Mesh import. Remove old skin and animation in a copy before importing it.
 
 The built-in profiles estimate joint placement from geometry. Review the guides for unusual proportions, overlapping limbs or unexpected bends. Use custom profiles for fingers, facial joints or additional limbs. You can refine the weights in the Skeletal Mesh Editor.
 

@@ -1,6 +1,6 @@
 # Mesh to Rig 内置模板测试模型
 
-7 个内置模板各有 2 个独立模型，合计 14 个。下表列出 UE 5.8 和 Mesh to Rig 1.3 的测试输入。每一行只算一个模型，同一模型的原件、静态副本和其他格式不重复计数。
+7 个内置模板各有 2 个独立模型，合计 14 个。下表列出 UE 5.8 和 Mesh to Rig 1.4 的测试输入。每一行只算一个模型，同一模型的原件、静态副本和其他格式不重复计数。
 
 ## 手动导入
 
@@ -12,7 +12,7 @@
 | Biped | [Woman.glb](Woman_Quaternius/Woman.glb) | +X | Smooth | 19 个关节，4 条 IK，检查肩肘弯曲 | [Quaternius · Animated Woman](https://poly.pizza/m/9kF7eTDbhO) | CC0 |
 | Quadruped | [Fox_Static.glb](Fox_Khronos/Fox_Static.glb) | +Y | Smooth | 21 个关节，4 条 IK，长尾有 4 节 | [PixelMannen 等 · Fox](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox) | CC0、CC BY 4.0 |
 | Quadruped | [ShibaInu.glb](ShibaInu_Quaternius/ShibaInu.glb) | +Y | Smooth | 17 个关节，4 条 IK，卷尾未单独成链 | [Quaternius · Shiba Inu](https://poly.pizza/m/y4wdQpg767) | CC0 |
-| Hexapod | [WorkerAnt.glb](WorkerAnt_mujtaba-io/WorkerAnt.glb) | -Y | Smooth | 21 个关节，6 条 IK，检查连续表面的足端隔离 | [mujtaba-io · Ant](https://opengameart.org/content/ant-3d-model-rigging-animated-low-poly-ish) | CC0 |
+| Hexapod | [WorkerAnt.glb](WorkerAnt_mujtaba-io/WorkerAnt.glb) | -Y | Smooth | 27 个关节，6 条三段 FABRIK，检查踝点和长足弯折 | [mujtaba-io · Ant](https://opengameart.org/content/ant-3d-model-rigging-animated-low-poly-ish) | CC0 |
 | Hexapod | [StagBeetle.glb](StagBeetle_Vinish/StagBeetle.glb) | +Y | Auto | 21 个关节，6 条 IK，检查甲壳、触角的部件归属 | [vinish.dev · Stag Beetle](https://vinish.dev/free-3d-models/insects) | CC BY 4.0 |
 | Spider | [Spider_Static.glb](Spider_Quaternius/Spider_Static.glb) | +Y | Smooth | 27 个关节，8 条 IK，抬腿时眼睛保持不动 | [Quaternius · Spider](https://poly.pizza/m/yRYJiAJyiM) | CC0 |
 | Spider | [BlockSpider.glb](BlockSpider_jeremy/BlockSpider.glb) | -X | Smooth | 27 个关节，8 条 IK，检查相邻腿是否串动 | [jeremy · Spider](https://poly.pizza/m/7ky8XvFh9Wf) | CC BY 3.0 |
@@ -36,7 +36,9 @@
 
 脚本检查关节和 IK 数量、车轮标签、正反向求解及权重。IK 和车轮使用插件的变形检查，报告写入工程的 `Saved/MeshToRig/`。Chain 和 Custom 的报告为 `no_ik_or_wheels`，脚本另外旋转一个 FK 控制器 25°，根据骨骼变换和权重检查活动区域与固定区域的顶点位移。
 
-1.3 另外执行 `stress_test`。查看 `MTRTEST STRESS SUMMARY` 和 `*_stress.json`，区分基础断言通过和压力姿势复查。两个结果可以同时出现。脚本还检查两段 IK 关节是否指向下一级、工蚁足端与膝点位置、锹甲的鞘翅等非腿部区域有没有腿部权重。选中任一生成的 SK 资产，点击 **Mesh to Rig → 检查绑定** 可在视口定位异常。
+查看 `MTRTEST STRESS SUMMARY` 和 `*_stress.json`，区分基础断言和 78 个压力姿势的结果。选中生成的 SK 资产，点击 **Mesh to Rig → 检查绑定** 可在视口定位异常。
+
+1.4 的 `MTRTEST ISOLATION` 记录男女模型分别抬左右手时胸腹与对侧手臂的最大位移，要求小于 0.01 cm，并确认手掌移动超过 5 cm。脚本还检查对侧腿、头顶、卷尾、工蚁踝点和锹甲非腿部区域。额外的四个 `MTRTEST FORWARD STEP PASS` 按人物实际朝向迈步，单独记录，保留原压力测试中近竖直腿朝网格 +Y 偏移的动作。
 
 ## 人工复查
 

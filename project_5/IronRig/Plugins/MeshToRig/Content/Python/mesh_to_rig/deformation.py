@@ -8,7 +8,7 @@ import unreal as ue
 from .binding import skin_geometry
 from .controls import bone
 from .guides import bounds
-from .skinning import detached_limbs
+from .skinning import detached_limbs, shoulder_spans, standing_legs
 from .topology import Topology
 
 
@@ -46,8 +46,29 @@ def protected_vertices(topology, guides, chains, detached, active, span):
         return [i for i in range(len(points)) if topology.part_at[i] != detached[active]]
     targets = {l.end: guides.positions[l.end] for l in chains}
     low = min(p[2] for p in points)
+    arm = shoulder_spans(guides, chains).get(active)
+    leg = standing_legs(guides, chains).get(active)
+    lateral = abs(guides.axes[1]) - 1
+    if arm:
+        pelvis = guides.positions["pelvis"]
+        neck = guides.positions["neck_01"]
+        chest = guides.positions["spine_02"]
+        width = arm[1]
     fixed = []
     for i, point in enumerate(points):
+        if leg:
+            top, height, center, side = leg
+            if point[2] > top + .2 * height or (
+                    point[2] < top - .55 * height and (point[lateral] - center) * side < 0):
+                fixed.append(i)
+                continue
+        if arm:
+            across = (point[lateral] - chest[lateral]) / width
+            # Sample the central trunk and opposite arm independently of skin
+            # regions. Leave both shoulder sockets free to blend.
+            if across < -1.5 or (abs(across) < .75 and pelvis[2] <= point[2] <= neck[2]):
+                fixed.append(i)
+                continue
         distance, closest = min((dist(point, tip), key) for key, tip in targets.items())
         if closest != active and distance <= span * (.085 if point[2] < low + .015 * span else .015):
             fixed.append(i)
