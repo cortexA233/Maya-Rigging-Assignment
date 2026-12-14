@@ -10,6 +10,7 @@ from .binding import read_mesh
 from .deformation import audit_deformation, save_report
 from .guides import bounds
 from .topology import Topology
+from .visuals import Overlay
 from .localization import ui_text
 from .menus import install_menu
 
@@ -61,6 +62,7 @@ class Preview:
         self.future = []
         self.parts = {}
         self.topology = None
+        self.overlay = Overlay(self)
         self.model = None
         self.tick = None
         self.actors = ue.get_editor_subsystem(ue.EditorActorSubsystem)
@@ -105,6 +107,7 @@ class Preview:
         self.tick = ue.register_slate_post_tick_callback(self.draw)
 
     def sync(self, tree, selected=None):
+        self.overlay.clear()
         # Keep handles for unchanged joints. Create missing handles before removing old ones.
         created = {}
         try:
@@ -147,6 +150,7 @@ class Preview:
         self.actors.set_selected_level_actors([self.markers[selected]] if selected in self.markers else [])
 
     def toggle_mesh(self):
+        self.overlay.clear_surface()
         self.clear_parts()
         self.mesh_visible = not self.mesh_visible
         self.model.static_mesh_component.set_visibility(self.mesh_visible, False)
@@ -168,6 +172,7 @@ class Preview:
             self.model.static_mesh_component.set_visibility(self.mesh_visible, False)
 
     def toggle_parts(self):
+        self.overlay.clear_surface()
         if self.parts:
             self.clear_parts()
             return
@@ -229,6 +234,7 @@ class Preview:
         if not ue.SystemLibrary.is_valid(self.model):
             self.stop_drawing()
             return
+        self.overlay.tick(delta)
         for name, parent in self.guides.parents.items():
             if parent == "root":
                 continue
@@ -264,6 +270,7 @@ class Preview:
 
     def clear(self):
         self.stop_drawing()
+        self.overlay.clear()
         self.clear_parts()
         if self.camera and ue.SystemLibrary.is_valid(self.model):
             self.editor.set_level_viewport_camera_info(*self.camera)

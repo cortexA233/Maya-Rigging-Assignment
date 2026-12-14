@@ -44,6 +44,10 @@ def populate(menu):
 
 
 GUIDE_ACTIONS = [
+    ("weights", ui_text("Show / Hide Weights", "显示 / 隐藏权重"),
+     ui_text("Select one guide. Dark = zero, red = full weight.", "选择一个关节，深色为零权重，红色为满权重。")),
+    ("axes", ui_text("Joint Axes and IK Pole", "关节轴和 IK 极向"),
+     ui_text("Show the selected joint frame and two-bone bend direction.", "显示关节坐标轴和两段 IK 的弯曲方向。")),
     ("parts", ui_text("Show / Hide Parts", "显示 / 隐藏部件"),
      ui_text("Inspect connected mesh parts in the viewport.", "在视口中检查连通网格部件。")),
     ("assign", ui_text("Assign Parts to Guide", "指定部件所属关节"),

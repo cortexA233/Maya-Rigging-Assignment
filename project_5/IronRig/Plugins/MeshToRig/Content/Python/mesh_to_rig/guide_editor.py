@@ -124,6 +124,18 @@ def run(preview, action):
     if action == "parts":
         preview.toggle_parts()
         return
+    if action == "weights":
+        if preview.overlay.weights_for:
+            preview.overlay.clear_surface()
+        else:
+            preview.overlay.show_weights(selected_guide(preview))
+        return
+    if action == "axes":
+        if preview.overlay.axes_for:
+            preview.overlay.clear_axes()
+        else:
+            preview.overlay.draw_axes(selected_guide(preview))
+        return
     tree = preview.read()
     if action in ("assign", "unassign"):
         actors = preview.actors.get_selected_level_actors()
