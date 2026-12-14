@@ -57,9 +57,9 @@ def check(name, mesh, g):
                 assert weights.count({joint: 1.0}) == 216, joint
 
 
-def run():
+def run(paths=None):
     for name, path, profile, mode in CASES:
-        source = ue.load_asset(path)
+        source = ue.load_asset(paths[name] if paths else path)
         assert isinstance(source, ue.StaticMesh), path
         for choice in (profile, name + "Reviewed"):
             g = rig.fit(source, choice, "+Y")

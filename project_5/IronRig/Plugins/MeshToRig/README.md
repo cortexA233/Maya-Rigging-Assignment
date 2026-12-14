@@ -1,8 +1,12 @@
-# Mesh to Rig 1.5
+# Mesh to Rig 1.5.1
 
 [简体中文](README.zh-CN.md)
 
 Mesh to Rig is an Unreal Engine 5.8 editor plugin. It fits joints to an unrigged Static Mesh at LOD 0, calculates skin weights and creates a Skeleton, a Skeletal Mesh and an editable Control Rig Blueprint. It runs locally using the engine's built-in Geometry Script, Skeletal Mesh Editing Tools, Control Rig and Python plugins.
+
+## 1.5.1 · Release checks
+
+The fixed field suite now rejects warnings, partial intersection tests, changed inputs, missing cases and unexpected offsets. Use the repository's `IronRig/SourceArt/TestModels/release.py` with desktop Python to package and test a clean installation.
 
 ## Install and run
 

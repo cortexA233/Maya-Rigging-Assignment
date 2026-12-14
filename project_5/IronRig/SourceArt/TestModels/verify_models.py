@@ -1,4 +1,7 @@
 """Run with Unreal Editor 5.8 in a disposable project with Mesh to Rig enabled."""
+import hashlib
+import json
+import runpy
 from math import dist
 from pathlib import Path
 from uuid import uuid4
@@ -274,12 +277,20 @@ def check_clearance(name, mesh, bp, guides):
 def run():
     root = Path(__file__).resolve().parent
     output = "/Game/MeshToRigChecks_" + uuid4().hex[:8]
-    review = []
+    accept = runpy.run_path(str(root / "release_gate.py"))["accept"]
+    reference = json.loads((root.parents[2] / "assets/MeshToRig-1.5/validation.json").read_text())["models"]
+    results = {}
     poses = 0
     for profile, relative, axis, skin, count in CASES:
         path = root / relative
+        baseline = reference[path.stem]
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest != baseline["sha256"] or path.stem in results:
+            raise ValueError(f"Unexpected input: {path}")
         ue.log(f"MTRTEST {profile} {path.name}")
         source = import_static(path, f"{output}/Inputs/{path.stem}")
+        dynamic = binding.read_mesh(source)[0]
+        assert not ue.GeometryScript_BoneWeights.mesh_has_bone_weights(dynamic)[1], path
         guides = rig.fit(source, profile, axis, segments=8)
         assert len(guides.positions) == count, path
         expected_ik = {"Biped": 4, "Quadruped": 4, "Hexapod": 6, "Spider": 8}
@@ -330,17 +341,21 @@ def run():
             if path.stem == "Woman":
                 assert metrics["solver_error_cm"] < .001 and metrics["target_error_cm"] > 1
             check_clearance(path.stem, mesh, bp, guides)
-        poses += len(stress["poses"])
-        if stress["warnings"]:
-            review.append(path.stem)
+        poses += accept(path.stem, stress, baseline["poses"])
+        results[path.stem] = dict(profile=profile, sha256=digest, poses=len(stress["poses"]),
+                                  status=stress["status"], adjustments=stress["adjustments"],
+                                  mesh=mesh.get_path_name(), source=source.get_path_name())
         if path.stem == "WorkerAnt":
             assert not stress["warnings"], stress["warnings"]
             assert max(p["max_edge_ratio"] for p in stress["poses"].values()) < 1.8
         if path.stem == "StagBeetle":
             assert max(p["max_drift_cm"] or 0 for p in stress["poses"].values()) < .001
         ue.log(f"MTRTEST STRESS {path.stem}: {stress['status']} ({len(stress['poses'])} poses)")
-    ue.log(f"MTRTEST STRESS SUMMARY {poses} poses, manual review {review}")
+    if poses != 78 or results.keys() != reference.keys():
+        raise ValueError("Incomplete model or stress coverage")
+    ue.log(f"MTRTEST STRESS SUMMARY {poses} poses, no warnings")
     ue.log(f"MTRTEST MODELS PASS {len(CASES)} {output}")
+    return results
 
 
 if __name__ == "__main__":

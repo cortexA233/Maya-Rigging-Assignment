@@ -1,10 +1,14 @@
-# Mesh to Rig 1.5
+# Mesh to Rig 1.5.1
 
 [English](README.md)
 
 UE 5.8 编辑器插件。从一个无骨骼的 Static Mesh 的 LOD 0 生成独立的 Skeleton、Skeletal Mesh 和可编辑的 Control Rig Blueprint。使用引擎自带的 Geometry Script、Skeletal Mesh Editing Tools、Control Rig 和 Python。拟合与蒙皮在本机完成。
 
 插件在启动时读取 UE 编辑器语言。中文编辑器显示中文参数和提示，其他语言默认显示英文。更改编辑器语言后请重启 UE。
+
+## 1.5.1 · 版本验收
+
+固定模型复测会拦截压力警告、未完成的交叉检查、输入变更、漏测和非预期避让。用系统 Python 运行仓库中 `IronRig/SourceArt/TestModels/release.py` 可打包并在独立工程验收。
 
 ## 在 Sequencer 中调整避让
 
