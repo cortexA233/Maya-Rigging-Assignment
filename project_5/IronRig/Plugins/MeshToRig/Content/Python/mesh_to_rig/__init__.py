@@ -6,6 +6,7 @@ import unreal as ue
 from .binding import add_bones, bind_weights, limb_frames, read_mesh, seed_skeleton
 from .controls import RigBuilder
 from .deformation import audit_deformation
+from .stress import stress_test, store_setup
 from .guides import Guides, Surface, bounds, midpoint
 from .profiles import PROFILES, register_profile
 
@@ -63,6 +64,7 @@ def generate(source, profile="Biped", facing="+X", segments=8, skin="Auto", guid
         bind_weights(mesh, guides, skin)
         rig = RigBuilder(mesh, paths[2], span).build(guides, poles, ground)
         mesh.set_editor_property("default_animating_rig", rig)
+        store_setup(mesh, source, guides, skin, output)
         for item in (skeleton, mesh, rig):
             if not library.save_loaded_asset(item, False):
                 raise RuntimeError(f"Could not save {item.get_path_name()}")

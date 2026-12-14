@@ -98,6 +98,7 @@ def check_insect(name, mesh, guides):
         for chain in guides.limbs:
             knee = guides.positions[chain.bend]
             assert min(dist(knee, p) for p in points) < 4, (name, chain.bend, knee)
+            assert guides.positions[chain.end][2] < 1, chain.end
         return
     topology = Topology(points, faces)
     checked = 0
@@ -120,6 +121,8 @@ def check_insect(name, mesh, guides):
 def run():
     root = Path(__file__).resolve().parent
     output = "/Game/MeshToRigChecks_" + uuid4().hex[:8]
+    review = []
+    poses = 0
     for profile, relative, axis, skin, count in CASES:
         path = root / relative
         ue.log(f"MTRTEST {profile} {path.name}")
@@ -139,6 +142,12 @@ def run():
             check_insect(path.stem, mesh, guides)
         instance = bp.create_control_rig()
         assert instance.execute("Forwards Solve")
+        hierarchy = instance.get_hierarchy()
+        for limb in guides.limbs:
+            for start, end in zip(limb.joints, limb.joints[1:]):
+                joint = hierarchy.get_global_transform(bone(start))
+                direction = hierarchy.get_global_transform(bone(end)).translation - joint.translation
+                assert joint.rotation.vector_forward().dot(direction.normal()) > .999, (path.stem, start)
         report = rig.audit_deformation(mesh, bp, guides)
         deformation.save_report(report)
         if profile in ("Chain", "Custom"):
@@ -147,6 +156,16 @@ def run():
         else:
             assert report["status"] == "pass", report["warnings"]
         assert instance.execute("Backwards Solve")
+        stress = rig.stress_test(mesh, bp, guides)
+        poses += len(stress["poses"])
+        if stress["warnings"]:
+            review.append(path.stem)
+        if path.stem == "WorkerAnt":
+            assert max(p["max_edge_ratio"] for p in stress["poses"].values()) < 1.8
+        if path.stem == "StagBeetle":
+            assert max(p["max_drift_cm"] or 0 for p in stress["poses"].values()) < .001
+        ue.log(f"MTRTEST STRESS {path.stem}: {stress['status']} ({len(stress['poses'])} poses)")
+    ue.log(f"MTRTEST STRESS SUMMARY {poses} poses, manual review {review}")
     ue.log(f"MTRTEST MODELS PASS {len(CASES)} {output}")
 
 

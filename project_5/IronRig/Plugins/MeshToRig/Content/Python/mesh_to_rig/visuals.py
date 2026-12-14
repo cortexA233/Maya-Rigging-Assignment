@@ -7,6 +7,7 @@ import unreal as ue
 from .binding import limb_frames
 from .localization import ui_text
 from .skinning import compute_weights
+from .stress import ADVICE
 
 
 RAMP = ((.035, .055, .09), (.025, .18, .92), (.01, .82, .69), (1, .72, .04), (1, .035, .01))
@@ -33,6 +34,7 @@ class Overlay:
         self.snapshot = {}
         self.elapsed = 0
         self.result = None
+        self.pose = None
 
     def remove(self, actor):
         if valid(actor):
@@ -41,6 +43,11 @@ class Overlay:
     def clear_surface(self):
         self.remove(self.surface)
         self.surface = self.weights_for = self.rows = None
+        if self.pose is not None:
+            for actor in (*self.view.markers.values(), *self.view.links.values()):
+                if valid(actor):
+                    actor.static_mesh_component.set_visibility(True, False)
+            self.pose = None
         if valid(self.view.model):
             self.view.model.static_mesh_component.set_visibility(self.view.mesh_visible and not self.view.parts, False)
 
@@ -55,6 +62,13 @@ class Overlay:
         self.clear_surface()
         self.result = None
         self.snapshot.clear()
+
+    def invalidate_if_moved(self):
+        if self.snapshot and any(not valid(a) or dist(a.get_actor_location().to_tuple(), self.snapshot[n]) > .0001
+                                 for n, a in self.view.markers.items()):
+            self.clear()
+            return True
+        return False
 
     def remember(self):
         self.snapshot = {n: a.get_actor_location().to_tuple() for n, a in self.view.markers.items()}
@@ -88,7 +102,10 @@ class Overlay:
             view.actors.set_selected_level_actors([a for a in selected if valid(a)])
 
     def show_weights(self, name):
+        self.invalidate_if_moved()
         self.view.clear_parts()
+        if self.pose is not None:
+            self.clear_surface()
         if self.result:
             points, faces, rows = self.result.points, self.result.faces, self.result.weights
             tag = "Bound"
@@ -102,7 +119,36 @@ class Overlay:
         self.paint(points, faces, [heat(w) for w in values], f"{tag} weights | {name} | peak {max(values):.3f}")
         self.weights_for = name
 
+    def show_pose(self, step=1):
+        self.invalidate_if_moved()
+        if not self.result:
+            raise ValueError(ui_text("Inspect a generated Skeletal Mesh first. Rebuild after guide changes.",
+                                     "请先检查已生成的骨骼网格。修改关节后请重新生成。"))
+        poses = self.result.report["poses"]
+        names = sorted(poses, key=lambda n: not bool(poses[n]["findings"]))
+        name = names[(names.index(self.pose) + step) % len(names)] if self.pose in names else names[0]
+        stats, marks, points = self.result.inspect(name)
+        self.view.clear_parts()
+        self.clear_axes()
+        self.clear_surface()
+        colors = [(.08, .16, .24)] * len(points)
+        palette = {"intersection": (.8, .04, .9), "compression": (1., .52, .04),
+                   "stretch": (1., .78, .04), "collapse": (1., .15, .02), "drift": (1., .005, .005)}
+        for category, color in palette.items():
+            for i in marks.get(category, ()):
+                colors[i] = color
+        label = f"Pose {names.index(name)+1}/{len(names)} | {name} | " + (", ".join(marks) or "No flagged vertices")
+        self.paint(points, self.result.faces, colors, label)
+        self.pose = name
+        for actor in (*self.view.markers.values(), *self.view.links.values()):
+            actor.static_mesh_component.set_visibility(False, False)
+        ue.log("Mesh to Rig: " + label)
+        for category, finding in stats["findings"].items():
+            ue.log(f"Mesh to Rig: {category} · vertex {finding['sample_vertex']} · part {finding['part']} · "
+                   f"{finding['influences']} · {ADVICE[category]}")
+
     def draw_axes(self, name):
+        self.invalidate_if_moved()
         view = self.view
         tree = deepcopy(view.read())
         rotations, poles = limb_frames(tree)
@@ -145,9 +191,7 @@ class Overlay:
             return
         self.elapsed = 0
         try:
-            if any(not valid(a) or dist(a.get_actor_location().to_tuple(), self.snapshot[n]) > .0001
-                   for n, a in self.view.markers.items()):
-                self.clear()
+            if self.invalidate_if_moved():
                 ue.log(ui_text("Guides moved. Refresh the overlay to recalculate.",
                                "已移动关节，请重新打开可视化以刷新结果。"))
                 return

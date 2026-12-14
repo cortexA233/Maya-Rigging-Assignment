@@ -16,6 +16,7 @@ TOOLBAR = "LevelEditor.LevelEditorToolBar.User"
 
 def populate(menu):
     menu.add_section("Fit", "Static Mesh")
+    menu.add_section("Diagnostics", ui_text("Diagnostics", "变形诊断"))
     menu.add_section("Guides", "Guide Preview")
     menu.add_section("Samples", "Examples")
 
@@ -30,6 +31,11 @@ def populate(menu):
     for i, name in enumerate(PROFILES):
         entry("Fit", f"Fit{i}", name + "…",
               ui_text("Choose a mesh, axis and skinning mode.", "选择模型、朝向和蒙皮方式"), "fit", name)
+    entry("Diagnostics", "Inspect", ui_text("Inspect Binding…", "检查绑定…"),
+          ui_text("Stress test a generated Skeletal Mesh and highlight suspect vertices.",
+                  "对已生成的骨骼网格进行姿势压力测试，高亮可疑顶点。"), "inspect")
+    for key, label, hint in DIAGNOSTICS:
+        entry("Diagnostics", "Display_" + key, label, hint, "edit", key)
     entry("Guides", "Build", "Build from Guides",
           ui_text("Build the skeleton, skin weights and controls from the adjusted guides.",
                   "用调整后的关节生成骨架、蒙皮和控制器"), "build")
@@ -43,11 +49,18 @@ def populate(menu):
                   "在 /Game/MeshToRigSamples 下创建四足兽、甲虫、蜘蛛和四轮车。"), "samples")
 
 
-GUIDE_ACTIONS = [
+DIAGNOSTICS = [
+    ("next_pose", ui_text("Next Pose", "下一个姿势"), ui_text("Cycle through stress poses.", "依次查看测试姿势。")),
+    ("previous_pose", ui_text("Previous Pose", "上一个姿势"), ui_text("Return to the previous pose.", "查看上一个测试姿势。")),
+    ("rest", ui_text("Return to Guides", "返回引导骨架"), ui_text("Hide the active diagnostic layer.", "隐藏当前诊断图层。")),
     ("weights", ui_text("Show / Hide Weights", "显示 / 隐藏权重"),
      ui_text("Select one guide. Dark = zero, red = full weight.", "选择一个关节，深色为零权重，红色为满权重。")),
     ("axes", ui_text("Joint Axes and IK Pole", "关节轴和 IK 极向"),
      ui_text("Show the selected joint frame and two-bone bend direction.", "显示关节坐标轴和两段 IK 的弯曲方向。")),
+]
+
+
+GUIDE_ACTIONS = [
     ("parts", ui_text("Show / Hide Parts", "显示 / 隐藏部件"),
      ui_text("Inspect connected mesh parts in the viewport.", "在视口中检查连通网格部件。")),
     ("assign", ui_text("Assign Parts to Guide", "指定部件所属关节"),
@@ -86,6 +99,7 @@ def install_menu():
     menus.unregister_owner_by_name(OWNER)
 
     for path, section in (("LevelEditor.MainMenu.Tools", OWNER),
+                          ("ContentBrowser.AssetContextMenu.SkeletalMesh", "GetAssetActions"),
                           ("ContentBrowser.AssetContextMenu.StaticMesh", "GetAssetActions")):
         parent = menus.extend_menu(path)
         populate(parent.add_sub_menu(OWNER, section, OWNER, LABEL, HINT))

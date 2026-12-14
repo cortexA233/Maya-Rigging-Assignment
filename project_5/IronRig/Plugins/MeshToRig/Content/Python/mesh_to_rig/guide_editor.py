@@ -124,6 +124,12 @@ def run(preview, action):
     if action == "parts":
         preview.toggle_parts()
         return
+    if action in ("next_pose", "previous_pose"):
+        preview.overlay.show_pose(1 if action == "next_pose" else -1)
+        return
+    if action == "rest":
+        preview.overlay.clear_surface()
+        return
     if action == "weights":
         if preview.overlay.weights_for:
             preview.overlay.clear_surface()

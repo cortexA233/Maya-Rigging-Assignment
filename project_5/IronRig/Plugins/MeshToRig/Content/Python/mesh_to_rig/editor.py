@@ -11,6 +11,7 @@ from .deformation import audit_deformation, save_report
 from .guides import bounds
 from .topology import Topology
 from .visuals import Overlay
+from .stress import StressSession, read_setup
 from .localization import ui_text
 from .menus import install_menu
 
@@ -355,12 +356,49 @@ def choose(profile):
         create(options.source, None, skin, options.output, profile, facing, segments)
 
 
+def inspect_mesh(mesh):
+    global preview
+    if preview and ue.SystemLibrary.is_valid(preview.model):
+        raise ValueError(ui_text("Finish or clear the current guides before inspecting a rig.",
+                                 "请先生成或清除当前引导骨架。"))
+    clear_preview()
+    source, tree, skin, output, facing = read_setup(mesh)
+    rig = mesh.get_editor_property("default_animating_rig")
+    message = ui_text("Checking poses and mesh deformation…", "正在检查姿势和网格变形…")
+    with ue.ScopedSlowTask(1, message) as progress:
+        progress.make_dialog(False)
+        session = StressSession(mesh, rig, tree)
+        report = session.run()
+        path = save_report(report, "_stress")
+    preview = Preview(source, tree, skin, output, facing)
+    try:
+        preview.show()
+        preview.overlay.result = session
+        preview.overlay.show_pose()
+    except Exception:
+        clear_preview()
+        raise
+    return report, path
+
+
 def run(action, profile=None):
     try:
         if action == "samples":
             from .samples import create_samples
             assets = create_samples()
             ue.EditorAssetLibrary.sync_browser_to_objects([a.get_path_name() for a in assets.values()])
+        elif action == "inspect":
+            selected = [m for m in ue.EditorUtilityLibrary.get_selected_assets() if isinstance(m, ue.SkeletalMesh)]
+            if len(selected) != 1:
+                raise ValueError(ui_text("Select one generated Skeletal Mesh in the Content Browser.",
+                                         "请在内容浏览器选择一个已生成的骨骼网格。"))
+            report, path = inspect_mesh(selected[0])
+            count, warnings = len(report["poses"]), len(report["warnings"])
+            ue.EditorDialog.show_message("Mesh to Rig", ui_text(
+                f"Checked {count} poses. {warnings} need review. Use Next Pose or Return to Guides.\n"
+                f"Red = drift, gold = stretch or compression, orange = collapse, purple = crossings.\n{path}",
+                f"已检查 {count} 个姿势，{warnings} 个需复查。用「下一个姿势」或「返回引导骨架」。\n"
+                f"红色表示误动，金色表示拉伸或压缩，橙色表示塌陷，紫色表示穿插。\n{path}"), ue.AppMsgType.OK)
         elif action == "edit":
             guide_editor.run(preview, profile)
         elif action == "clear":

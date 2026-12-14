@@ -54,19 +54,24 @@ def protected_vertices(topology, guides, chains, detached, active, span):
     return fixed
 
 
+def read_binding(mesh):
+    skin = ue.SkinWeightModifier()
+    if not skin.set_skeletal_mesh(mesh):
+        raise RuntimeError("Could not inspect skin weights.")
+    points, faces = skin_geometry(mesh, skin.get_num_vertices())
+    weights = [{str(k): v for k, v in skin.get_vertex_weights(i).items()} for i in range(len(points))]
+    return points, faces, weights
+
+
 def audit_deformation(mesh, rig, guides, offsets=None):
     """Drive one target at a time. Optional offsets map IK end names to mesh-space cm."""
     guides.validate()
     if rig.get_preview_mesh() != mesh:
         raise ValueError("Choose the generated rig and its matching preview mesh.")
-    skin = ue.SkinWeightModifier()
-    if not skin.set_skeletal_mesh(mesh):
-        raise RuntimeError("Could not inspect skin weights.")
-    points, faces = skin_geometry(mesh, skin.get_num_vertices())
+    points, faces, weights = read_binding(mesh)
     topology = Topology(points, faces)
     chains = guides.limbs
     detached = {limb.end: i for i, limb in detached_limbs(topology, guides).items()}
-    weights = [{str(k): v for k, v in skin.get_vertex_weights(i).items()} for i in range(len(points))]
     lo, hi = bounds(points)
     span = max(b - a for a, b in zip(lo, hi))
     tolerance = max(.01, span * .001)
@@ -131,11 +136,11 @@ def audit_deformation(mesh, rig, guides, offsets=None):
     return report
 
 
-def save_report(report):
+def save_report(report, suffix=""):
     directory = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_saved_dir())) / "MeshToRig"
     directory.mkdir(parents=True, exist_ok=True)
     name = report["mesh"].split(".")[0].removeprefix("/Game/").replace("/", "_")
-    path = directory / (name + ".json")
+    path = directory / (name + suffix + ".json")
     path.write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf-8")
     log = ue.log_warning if report["warnings"] else ue.log
     log(f"Mesh to Rig: deformation check {report['status']} · {path}")
