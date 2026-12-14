@@ -1,6 +1,6 @@
 # Mesh to Rig 内置模板测试模型
 
-7 个内置模板各有 2 个独立模型，合计 14 个。下表列出 UE 5.8 和 Mesh to Rig 1.2 的测试输入。每一行只算一个模型，同一模型的原件、静态副本和其他格式不重复计数。
+7 个内置模板各有 2 个独立模型，合计 14 个。下表列出 UE 5.8 和 Mesh to Rig 1.3 的测试输入。每一行只算一个模型，同一模型的原件、静态副本和其他格式不重复计数。
 
 ## 手动导入
 
@@ -35,6 +35,8 @@
 在启用了 Mesh to Rig 的独立测试工程中，用 UE 的 **Execute Python Script** 执行 [verify_models.py](verify_models.py)。脚本从自身所在目录导入表中模型，每次在 `/Game/MeshToRigChecks_<随机编号>/` 新建 `Inputs` 和 `Rigs`，会保留输入、材质和生成的绑定。全部完成时输出日志包含 `MTRTEST MODELS PASS 14`。
 
 脚本检查关节和 IK 数量、车轮标签、正反向求解及权重。IK 和车轮使用插件的变形检查，报告写入工程的 `Saved/MeshToRig/`。Chain 和 Custom 的报告为 `no_ik_or_wheels`，脚本另外旋转一个 FK 控制器 25°，根据骨骼变换和权重检查活动区域与固定区域的顶点位移。
+
+1.3 另外执行 `stress_test`。查看 `MTRTEST STRESS SUMMARY` 和 `*_stress.json`，区分基础断言通过和压力姿势复查。两个结果可以同时出现。脚本还检查两段 IK 关节是否指向下一级、工蚁足端与膝点位置、锹甲的鞘翅等非腿部区域有没有腿部权重。选中任一生成的 SK 资产，点击 **Mesh to Rig → 检查绑定** 可在视口定位异常。
 
 ## 人工复查
 

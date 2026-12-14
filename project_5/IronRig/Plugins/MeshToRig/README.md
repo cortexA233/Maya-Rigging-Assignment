@@ -1,4 +1,4 @@
-# Mesh to Rig 1.2
+# Mesh to Rig 1.3
 
 [简体中文](README.zh-CN.md)
 
@@ -13,6 +13,16 @@ Mesh to Rig is an Unreal Engine 5.8 editor plugin. It fits joints to an unrigged
 5. Choose **Mesh to Rig → Build from Guides** to use the adjusted positions. **Clear Guides** discards the preview and restores the camera. The preview uses temporary actors and may mark the current level as modified. Finish or clear the preview before switching levels.
 
 The plugin reads the editor language at startup. Its labels, tooltips and guide prompts use English by default and Chinese in a Chinese-language editor. Restart UE after changing the editor language. Profile identifiers and control names stay consistent across languages.
+
+## Inspect weights, axes and difficult poses
+
+- During guide review, select one guide in the Outliner and choose **Show / Hide Weights**. Select another guide to update the heat map. Dark means zero influence, blue through yellow indicates intermediate values and red means one. The Outliner shows the peak weight. **Joint Axes and IK Pole** displays local X, Y and Z in red, green and blue, plus the two-bone pole direction.
+- After a build, select the generated **Skeletal Mesh** in the Content Browser and choose **Mesh to Rig → Inspect Binding**. This runs additional poses on transient native rig instances and opens the result in the viewport. Use **Next Pose** and **Previous Pose** to cycle through them, starting with flagged poses. Red indicates unexpected motion, gold stretch or compression, orange collapse and purple new crossings. Look for the Pose actor in the Outliner. See the Output Log and `Saved/MeshToRig/*_stress.json` for sample vertices, part keys, influences and adjustment suggestions.
+- Choose **Return to Guides**, select a guide and enable the heat map to see the final stored weights. Editing a guide invalidates the previous inspection. Reopen the heat map to preview new weights. **Build from Guides** writes new assets. **Clear Guides** closes the review. Avoid saving or changing levels with a review open.
+
+Inspect Binding requires a 1.3 build with its original Static Mesh and default Control Rig. The editor records the setup on the generated asset. To inspect an older build, regenerate it or call `mtr.stress_test(mesh, rig, guides)` with the correct original guides. The script returns a JSON-compatible report. Pass `save=False` to skip writing it.
+
+The Inspector samples IK lifts, crouches, head turns, wheel roll with steering, or 25-degree FK rotations as applicable. Edge ratios above 1.8 or below 0.45 and triangle areas below 25% of rest are flagged. The intersection test looks for nonadjacent triangle interiors crossing, excluding tangent, coplanar and existing intersections. Changed triangle pairs on already intersecting separate parts are counted separately. A capped search reports incomplete coverage. Always check clearance and playback for the intended motion.
 
 ## Animate the result
 
@@ -41,7 +51,7 @@ Use **Mesh to Rig → Create Sample Meshes** to create four original, unrigged m
 
 **Auto** uses rigid weights for small mechanical parts and smooth weights for connected surfaces and complete detached limbs. **Smooth** follows triangle edges, blends nearby weights and limits each vertex to four influences. **Rigid** assigns each part to one bone. Use separate tire meshes for Vehicle. A continuous character should use Auto or Smooth.
 
-Quadruped traces the leg pairs up from their ground contacts to reduce interference from low tails. Hexapod and Spider use the root, crest and foot of each separate leg when possible. Segmented or connected models fall back to cross-sections. These presets still use simplified two-bone chains. The source mesh must be unskinned. Some GLB files retain vertex weights after a forced Static Mesh import. Remove the old skin and animation in a copy before importing it.
+Quadruped traces the leg pairs up from their ground contacts to reduce interference from low tails. Hexapod and Spider look for separate arched legs, joint caps on segmented limbs, or connected branches traced inward from each foot. When the geometry is ambiguous, check the cross-section estimates. These presets still use simplified two-bone chains. Unmodified monotone FK chains blend by longitudinal position using cubic splines. Some GLB files retain vertex weights after a forced Static Mesh import. Remove old skin and animation in a copy before importing it.
 
 The built-in profiles estimate joint placement from geometry. Review the guides for unusual proportions, overlapping limbs or unexpected bends. Use custom profiles for fingers, facial joints or additional limbs. You can refine the weights in the Skeletal Mesh Editor.
 
