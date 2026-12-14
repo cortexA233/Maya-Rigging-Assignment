@@ -34,7 +34,7 @@ def validate_module(name, module):
     if not isinstance(module, dict) or module.get("label") not in LABELS:
         raise ValueError(f"Unknown rig label on {name}. Choose from {LABELS}.")
     label = module["label"]
-    unknown = set(module) - {"label", "scale", "rotation_limits"} - ALLOWED[label]
+    unknown = set(module) - {"label", "scale", "rotation_limits", "twist"} - ALLOWED[label]
     if unknown:
         raise ValueError(f"Unexpected {label} attributes on {name}: {sorted(unknown)}")
     if not positive(module.get("scale", 1)):
@@ -67,6 +67,10 @@ def resolve_limbs(parents, modules):
         if name not in parents:
             raise ValueError(f"Missing guide {name}.")
         validate_module(name, module)
+        if "twist" in module and (type(module["twist"]) is not bool or
+                (module["twist"] and (parents[name] == "root" or
+                 ("twist_" + name).lower() in {n.lower() for n in parents}))):
+            raise ValueError(f"Invalid or conflicting twist helper for {name}")
     busy = {n for n, m in modules.items() if m["label"] == "Wheel"}
     limbs = []
     for end in parents:

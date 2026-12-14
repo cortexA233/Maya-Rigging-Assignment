@@ -1,5 +1,6 @@
 """Mesh to Rig. Public editor Python entry points: fit, generate, register_profile."""
 
+import json
 import re
 import unreal as ue
 
@@ -8,6 +9,7 @@ from .controls import RigBuilder
 from .deformation import audit_deformation
 from .stress import stress_test, store_setup
 from .motion import audit_sequence, jump_to_issue
+from .weight_edit import SkinEdits, LOCKS
 from .posing import lock_goal, match_limb, switch_space
 from .guides import Guides, Surface, bounds, midpoint
 from .profiles import PROFILES, register_profile
@@ -30,7 +32,7 @@ def _fit(points, triangles, profile, facing, segments):
 
 
 def generate(source, profile="Biped", facing="+X", segments=8, skin="Auto", guides=None,
-             output="/Game/AutoRigs"):
+             output="/Game/AutoRigs", *, edits=None):
     """Build new assets. Optional guides use source-mesh coordinates in centimeters."""
     if skin not in {"Auto", "Smooth", "Rigid"}:
         raise ValueError("Choose Auto, Smooth or Rigid skinning.")
@@ -63,7 +65,11 @@ def generate(source, profile="Biped", facing="+X", segments=8, skin="Auto", guid
             raise RuntimeError("Could not create the skeleton.")
         mesh = seed_skeleton(dynamic, source, skeleton, paths[1])
         add_bones(mesh, guides, rotations)
-        plan = bind_weights(mesh, guides, skin)
+        if edits and (edits.source != source or edits.guides != guides):
+            raise ValueError("Edited weights require matching mesh and guides.")
+        plan = bind_weights(mesh, guides, skin, edits)
+        if edits:
+            library.set_metadata_tag(mesh, LOCKS, json.dumps(sorted(edits.locked)))
         rig = RigBuilder(mesh, paths[2], span).build(guides, poles, ground, plan)
         mesh.set_editor_property("default_animating_rig", rig)
         store_setup(mesh, source, guides, skin, output)

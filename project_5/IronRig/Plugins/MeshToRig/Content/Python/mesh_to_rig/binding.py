@@ -106,6 +106,12 @@ def add_bones(mesh, guides, rotations):
         transforms[name] = rest
         if not modifier.add_bone(name, parent, rest.make_relative(transforms[parent])):
             raise RuntimeError(f"Could not add bone {name}.")
+    for name, spec in guides.modules.items():
+        if spec.get("twist"):
+            parent = guides.parents[name]
+            rest = transforms[name].make_relative(transforms[parent])
+            if not modifier.add_bone("twist_" + name, parent, rest):
+                raise RuntimeError(f"Could not add twist helper for {name}")
     if not modifier.commit_skeleton_to_skeletal_mesh():
         raise RuntimeError("Could not apply the fitted skeleton.")
 
@@ -122,13 +128,15 @@ def skin_geometry(mesh, count):
     return points, faces
 
 
-def bind_weights(mesh, guides, mode):
+def bind_weights(mesh, guides, mode, edits=None):
     skin = ue.SkinWeightModifier()
     if not skin.set_skeletal_mesh(mesh):
         raise RuntimeError("Could not access the skeletal mesh weights.")
     count = skin.get_num_vertices()
     plan = SkinPlan(Topology(*skin_geometry(mesh, count)), guides, mode)
-    for index, influences in enumerate(plan.solve()):
+    from .weight_edit import twist_weights
+    rows = edits.apply(plan.topology) if edits else twist_weights(plan.solve(), guides)
+    for index, influences in enumerate(rows):
         if not skin.set_vertex_weights(index, influences, True):
             raise RuntimeError(f"Could not bind vertex {index}.")
     if not skin.commit_weights_to_skeletal_mesh():

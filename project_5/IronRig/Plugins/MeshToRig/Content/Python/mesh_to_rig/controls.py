@@ -283,6 +283,17 @@ class RigBuilder:
                 Clearance(self, guides.axes).head(controls[name], bone(name), space, head_width, amount)
             elif name in wheels:
                 self.wheel(name, spec, controls[name], guides.axes)
+        # Helpers share the child's parent and pivot. Interpolate in that parent's space
+        # so wrist twist and elbow flex do not depend on root rotation.
+        for name, spec in guides.modules.items():
+            if spec.get("twist"):
+                space = ue.RigVMTransformSpace.LOCAL_SPACE
+                rest = self.hierarchy.get_local_transform(bone(name), True)
+                read = self.forward.node(ue.RigUnit_GetTransform(item=bone(name), space=space), -720)
+                blend = self.forward.node(ue.RigVMFunction_MathQuaternionSlerp(a=rest.rotation, t=.5), -390)
+                self.forward.link(read, "Transform.Rotation", blend, "B")
+                setter = ue.RigUnit_SetRotation(item=bone("twist_" + name), space=space)
+                self.forward.link(blend, "Result", self.forward.append(setter), "Value")
         self.asset.set_auto_vm_recompile(True)
         self.asset.recompile_vm()
         ue.BlueprintEditorLibrary.compile_blueprint(self.asset)

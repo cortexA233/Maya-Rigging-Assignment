@@ -1,4 +1,4 @@
-# Mesh to Rig 1.7
+# Mesh to Rig 1.8
 
 [简体中文](README.zh-CN.md)
 
@@ -17,6 +17,12 @@ Pause a top-level Level Sequence with a bound default rig. Select the generated 
 In a paused sequence select a limb control and use **Match to IK/FK**. The destination must reproduce the pose within 0.01 cm and 0.002 radians. A mismatch (e.g. twist or reach) is rejected before keying. **Switch to World** and **Return to Parent** use native space keys. **Pin IK Goal to Playback End** keys every frame from the cursor. This locks the control. Disable foot clearance and roll for exact contact and check reach. These commands edit the sequence. Undo with Ctrl+Z. Python accepts an exclusive end in `mtr.lock_goal('foot_l', 10, 30, mesh)`.
 
 On newly generated smooth bipeds with ball joints, key `foot_l_roll` and `foot_r_roll` on the root. Positive values pivot about the ball, negatives about the estimated heel. Edit Guide → Limit FK rotation sets local XYZ limits in degrees around rest. IK uses its own solver.
+
+## 1.8 · Edit final weights on a copy
+
+Select a generated SK and use **Edit Weights on Copy**. Enter final vertex IDs from the motion or stress report, optionally expanding the selection by radius in mesh cm. Set an influence, smooth one ring, mirror to the other side, or lock/unlock vertices. Mirroring swaps `_l` and `_r` within 0.1% of the bounds diagonal. Each operation builds new assets. Keep working on the new mesh. Locks persist there. Topology and vertex order must match. Python can group edits using `edit = mtr.SkinEdits(mesh)`, `edit.paint([42], 'hand_l', .7)`, `edit.lock([42])`, `edit.build()`.
+
+**Twist / volume helper** creates a sibling bone at a joint. It follows half the relative rotation, including bend. Shared parent/child influence moves to the helper. Use on smooth joints, then verify motion. This changes the skeleton and does not create corrective morph targets.
 
 ## Install and run
 

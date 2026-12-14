@@ -51,6 +51,7 @@ class MeshRigGuideSettings(ue.Object):
     rig_label = ue.uproperty(MeshRigLabel, meta={"DisplayName": ui_text("Label", "标签")})
     control_scale = ue.uproperty(float, meta={"DisplayName": ui_text("Control Scale", "控制器大小"),
                                               "ClampMin": "0.01"})
+    twist = ue.uproperty(bool, meta={"DisplayName": ui_text("Twist / volume helper", "扭转及体积辅助骨")})
     limit_fk = ue.uproperty(bool, meta={"DisplayName": ui_text("Limit FK rotation", "限制 FK 旋转")})
     minimum = ue.uproperty(ue.Vector, meta={"DisplayName": ui_text("Min XYZ (degrees)", "XYZ 最小角度")})
     maximum = ue.uproperty(ue.Vector, meta={"DisplayName": ui_text("Max XYZ (degrees)", "XYZ 最大角度")})
@@ -67,6 +68,7 @@ def show_attributes(options, spec):
     labels = dict(zip(LABELS, (MeshRigLabel.FK, MeshRigLabel.TWO_BONE_IK, MeshRigLabel.WHEEL, MeshRigLabel.FABRIK)))
     options.rig_label = labels[spec.get("label", "FK")]
     options.control_scale = spec.get("scale", 1.0)
+    options.twist = spec.get("twist", False)
     options.limit_fk = "rotation_limits" in spec
     lo, hi = spec.get("rotation_limits", ([-180]*3, [180]*3))
     options.minimum, options.maximum = ue.Vector(*lo), ue.Vector(*hi)
@@ -80,6 +82,8 @@ def show_attributes(options, spec):
 def attributes(options):
     label = LABELS[options.rig_label.value]
     spec = {"label": label, "scale": options.control_scale}
+    if options.twist:
+        spec["twist"] = True
     if options.limit_fk:
         spec["rotation_limits"] = [options.minimum.to_tuple(), options.maximum.to_tuple()]
     if label == "TwoBoneIK":

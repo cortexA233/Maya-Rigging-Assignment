@@ -17,6 +17,7 @@ class Topology:
 
     def __init__(self, points, faces):
         self.points = points
+        self.faces = faces
         low = tuple(map(min, zip(*points)))
         span = max(b - a for a, b in zip(low, map(max, zip(*points))))
         if span <= 0:

@@ -34,6 +34,9 @@ def ik_metrics(hierarchy, end, requested):
 def estimate(points, weights, initial, hierarchy):
     """Apply the vertex weights read back from UE, independently of the skin solver."""
     changes = {}
+    extra = {n for row in weights for n in row if n not in initial and n.startswith("twist_")}
+    if extra:
+        initial = {**initial, **{n: hierarchy.get_global_transform(bone(n), True) for n in extra}}
     for name, rest in initial.items():
         pose = hierarchy.get_global_transform(bone(name))
         if any(abs(x - 1.) > 1e-6 for x in (*rest.scale3d.to_tuple(), *pose.scale3d.to_tuple())):
@@ -122,7 +125,8 @@ def audit_deformation(mesh, rig, guides, offsets=None):
     report = dict(mesh=mesh.get_path_name(), rig=rig.get_path_name(), vertices=len(points),
                   method="Isolated native solves / linear skin estimate in cm", tolerance_cm=tolerance,
                   max_weight_sum_error=max_sum_error, probes={}, warnings=[])
-    if max_sum_error > .0002 or any(not row or len(row) > 4 or set(row) - guides.positions.keys() for row in weights):
+    bones = set(guides.positions) | {"twist_" + n for n, s in guides.modules.items() if s.get("twist")}
+    if max_sum_error > .0002 or any(not row or len(row) > 4 or set(row) - bones for row in weights):
         report["warnings"].append("Check the weight sums, bone names and influence counts.")
     offsets = offsets or {}
     if set(offsets) - {limb.end for limb in chains}:

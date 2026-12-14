@@ -399,6 +399,9 @@ def run(action, profile=None):
             from .samples import create_samples
             assets = create_samples()
             ue.EditorAssetLibrary.sync_browser_to_objects([a.get_path_name() for a in assets.values()])
+        elif action == "weights_copy":
+            from .weight_dialog import show
+            show(selected_mesh())
         elif action == "pose":
             from .posing import command
             command(profile, selected_mesh())
