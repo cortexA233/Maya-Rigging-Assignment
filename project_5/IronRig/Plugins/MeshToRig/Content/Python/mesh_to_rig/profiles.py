@@ -5,6 +5,7 @@ from copy import deepcopy
 from math import dist, isfinite
 
 from .guides import Guides, bounds, midpoint
+from .topology import Topology
 
 
 PROFILES = {}
@@ -87,7 +88,20 @@ def legs(surface, guides, parent, tag, feet, knees, hip_z, direction):
     for side, foot, knee in zip(("_l", "_r"), split(feet, 1), split(knees, 1)):
         ankle = surface.snap(center(foot, None), height * (0.12 if tag else 0.085))
         bend = surface.snap(center(knee, None), height * 0.1)
-        base = surface.snap((bend[0], bend[1], hip_z), height * (0.12 if tag else 0.09))
+        if tag:
+            base = surface.snap((ankle[0], ankle[1], hip_z), height * 0.12)
+            # Project close-to-straight legs into a sagittal plane. A tiny side
+            # offset must not turn the knee outward when the body crouches.
+            t = (bend[2] - ankle[2]) / max(.001, base[2] - ankle[2])
+            axis = interpolate(ankle, base, t)
+            if dist(bend, axis) < .025 * height and bend not in surface.spheres:
+                if abs(bend[0] - axis[0]) > .005 * height:
+                    sign = 1 if bend[0] > axis[0] else -1
+                else:
+                    sign = direction
+                bend = (axis[0] + sign * height * .025, axis[1], bend[2])
+        else:
+            base = surface.snap((bend[0], bend[1], hip_z), height * 0.09)
         if min(dist(base, bend), dist(ankle, bend)) < 0.04 * height:
             raise ValueError("Could not resolve separate hip, knee and ankle pivots.")
         upper = guides.joint(tag + "thigh" + side, parent, base)
@@ -165,12 +179,19 @@ def quadruped(surface, segments):
     floor = surface.low[2]
     if height <= 0 or surface.size[0] < height * 0.45:
         raise ValueError("Choose the forward axis along the animal's body.")
-    rear_feet, fore_feet = split(surface.section(2, floor + 0.12 * height), 0)
-    rear_knees, fore_knees = split(surface.section(2, floor + 0.32 * height), 0)
-    rear = center(rear_knees, None)
-    fore = center(fore_knees, None)
+    rear_feet, fore_feet = split(surface.section(2, floor + 0.065 * height), 0)
+    rear = center(rear_feet, None)
+    fore = center(fore_feet, None)
     if fore[0] - rear[0] < 0.16 * height:
         raise ValueError("The front and rear leg pairs need to be separated.")
+    # Trace upward from the two foot pairs. A low tail can cross a knee-height
+    # slice and otherwise drag the entire pelvis behind the rear legs.
+    def knee_band(anchor, fraction):
+        width = (fore[0] - rear[0]) * .30
+        band = surface.section(2, floor + height * fraction)
+        return [p for p in band if abs(p[0] - anchor[0]) < width]
+    rear_knees = knee_band(rear, .24)
+    fore_knees = knee_band(fore, .32)
     mid = (rear[1] + fore[1]) * 0.5
     trunk = surface.section(0, (rear[0] + fore[0]) * 0.5)
     back_z = max(floor + height * 0.53, center(trunk, surface.center)[2])
@@ -201,6 +222,33 @@ def quadruped(surface, segments):
     return guides
 
 
+def arch_legs(surface, pairs):
+    """Detect whole, unbranched legs spanning the floor and an outer high point."""
+    cx, cy, _ = surface.center
+    length, width, height = surface.size
+    sides = {"_l": [], "_r": []}
+    for part in Topology(surface.points, surface.triangles).parts:
+        points = [surface.points[v] for v in part.vertices]
+        lo, hi = bounds(points)
+        if lo[2] > surface.low[2] + height * .06 or hi[2] - lo[2] < height * .4:
+            continue
+        if lo[1] <= cy <= hi[1] or hi[1] - lo[1] < width * .12:
+            continue
+        tip = center([p for p in points if p[2] <= lo[2] + height * .035], None)
+        radii = [dist((cx, cy), p[:2]) for p in points]
+        cutoff = min(radii) + .027 * max(length, width)
+        base = center([p for p, r in zip(points, radii) if r <= cutoff], None)
+        bend = center([p for p in points if p[2] >= hi[2] - .06 * height], None)
+        if bend[2] <= base[2] or abs(tip[1] - cy) < abs(base[1] - cy) + .1 * width:
+            continue
+        sides["_l" if tip[1] < cy else "_r"].append((base, bend, tip))
+    if not all(len(legs) == pairs for legs in sides.values()):
+        return None  # Continuous skin or mechanical segments use the slice fit below.
+    for row in sides.values():
+        row.sort(key=lambda item: item[2][0], reverse=True)
+    return sides
+
+
 def multi_leg(surface, pairs):
     """Find separate feet at ground level, then follow each row toward the trunk."""
     length, width, height = surface.size
@@ -209,10 +257,20 @@ def multi_leg(surface, pairs):
     if min(surface.size) <= 0:
         raise ValueError("A multi-leg fit requires a 3D mesh.")
     guides = Guides()
-    z = floor + height * 0.58
+    arches = arch_legs(surface, pairs)
+    z = (sum(row[0][2] for side in arches.values() for row in side) / (2 * pairs)
+         if arches else floor + height * .58)
     body = guides.joint("thorax", "root", (cx, cy, z))
-    guides.joint("abdomen", body, (cx - length * 0.21, cy, z))
-    guides.joint("head", body, (cx + length * 0.18, cy, z + height * 0.05))
+    rear_x = cx - length * (.25 if arches else .21)
+    rear_section = [p for p in surface.section(0, rear_x) if abs(p[1] - cy) < width * .14]
+    rear_z = center(rear_section, (rear_x, cy, z))[2] if arches else z
+    guides.joint("abdomen", body, (rear_x, cy, rear_z))
+    guides.joint("head", body, (cx + length * (.09 if arches else .18), cy, z + height * .05))
+    if arches:
+        for side, rows in arches.items():
+            for number, (base, bend, foot) in enumerate(rows, 1):
+                add_leg(guides, body, number, side, base, bend, foot)
+        return guides
     section = surface.section(2, floor + height * 0.08)
     for side, sign in (("_l", -1), ("_r", 1)):
         feet = sorted((p for p in section if sign * (p[1] - cy) > 0), reverse=True)
@@ -229,12 +287,16 @@ def multi_leg(surface, pairs):
             base = surface.snap((cx + dx * 0.32, cy + sign * width * 0.1, z), height * 0.10)
             bend = surface.snap((cx + dx * 0.7, cy + (foot[1] - cy) * 0.72,
                                  floor + height * 0.90), height * 0.15)
-            suffix = f"_{number:02d}{side}"
-            hip = guides.joint("hip" + suffix, body, base)
-            knee = guides.joint("knee" + suffix, hip, bend)
-            tip = guides.joint("foot" + suffix, knee, foot)
-            guides.ik(hip, knee, tip, (0, 0, 1))
+            add_leg(guides, body, number, side, base, bend, foot)
     return guides
+
+
+def add_leg(guides, body, number, side, base, bend, foot):
+    suffix = f"_{number:02d}{side}"
+    hip = guides.joint("hip" + suffix, body, base)
+    knee = guides.joint("knee" + suffix, hip, bend)
+    tip = guides.joint("foot" + suffix, knee, foot)
+    guides.ik(hip, knee, tip, (0, 0, 1))
 
 
 def vehicle(surface, segments):

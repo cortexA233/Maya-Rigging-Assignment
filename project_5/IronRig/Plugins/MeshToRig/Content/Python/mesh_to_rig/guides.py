@@ -97,8 +97,9 @@ class Surface:
         if max(self.size) < 0.01 or not triangles:
             raise ValueError("Select a non-empty 3D Static Mesh.")
         edges = set()
+        self.triangles = list(triangles)
         adjacent = [[] for _ in points]
-        for a, b, c in triangles:
+        for a, b, c in self.triangles:
             for i, j in ((a, b), (b, c), (c, a)):
                 edges.add((i, j) if i < j else (j, i))
         for i, j in edges:

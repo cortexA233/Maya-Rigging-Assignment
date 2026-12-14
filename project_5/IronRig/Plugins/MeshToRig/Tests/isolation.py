@@ -63,6 +63,15 @@ def run():
         assert isinstance(source, ue.StaticMesh), path
         for choice in (profile, name + "Reviewed"):
             g = rig.fit(source, choice, "+Y")
+            if name == "Fox" and choice == profile:
+                reference = rig.fit(source, "FoxReviewed", "+Y")
+                for joint in ("pelvis", "hind_thigh_l", "hind_calf_r", "front_calf_l"):
+                    assert dist(g.positions[joint], reference.positions[joint]) < 6, joint
+            if name == "Spider" and choice == profile:
+                reference = rig.fit(source, "SpiderReviewed", "+Y")
+                assert len(g.limbs) == 8
+                for limb in g.limbs:
+                    assert dist(g.positions[limb.bend], reference.positions[limb.bend]) < 12
             mesh, bp = rig.generate(source, guides=g, skin=mode, output="/Game/TestIsolation")
             assert bp.create_control_rig().execute("Forwards Solve")
             check(name, mesh, g)
