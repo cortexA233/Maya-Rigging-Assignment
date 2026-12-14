@@ -24,7 +24,7 @@ ADVICE = {
 
 
 def store_setup(mesh, source, guides, skin, output):
-    data = dict(source=source.get_path_name(), guides=asdict(guides), skin=skin, output=output)
+    data = dict(version=2, source=source.get_path_name(), guides=asdict(guides), skin=skin, output=output)
     ue.EditorAssetLibrary.set_metadata_tag(mesh, TAG, json.dumps(data, allow_nan=False))
 
 
@@ -33,6 +33,8 @@ def read_setup(mesh):
     if not raw:
         raise ValueError("Select a Skeletal Mesh built with Mesh to Rig 1.3 or later.")
     data = json.loads(str(raw))
+    if data.get("version", 1) not in (1, 2):
+        raise ValueError("This setup requires a newer version of Mesh to Rig.")
     guides = Guides(**data["guides"])
     guides.axes = tuple(guides.axes)
     guides.validate()

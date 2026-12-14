@@ -1,6 +1,6 @@
 # Mesh to Rig 内置模板测试模型
 
-7 个内置模板各有 2 个独立模型，合计 14 个。下表列出 UE 5.8 和 Mesh to Rig 1.9 的测试输入。每一行只算一个模型，同一模型的原件、静态副本和其他格式不重复计数。
+7 个内置模板各有 2 个独立模型，合计 14 个。下表列出 UE 5.8 和 Mesh to Rig 2.0 的测试输入。每一行只算一个模型，同一模型的原件、静态副本和其他格式不重复计数。
 
 ## 手动导入
 
@@ -30,13 +30,19 @@
 | DeskLamp | (0, 0, 3.5) | (0, 9.5, 49) | 绕 X 轴转动 `tip_ctrl` |
 | DeskFan | (0, -4, 16.5) | (0, 1.6, 16.5) | 绕 Y 轴转动 `tip_ctrl` |
 
+## 验收安装包与示例工程
+
+仓库根目录下的 `project_5` 中，用系统 Python 运行 `python IronRig/SourceArt/TestModels/release.py`。可传 `--editor` 指定 UE 5.8 的 UnrealEditor-Cmd 路径。脚本只在新建的临时工程里操作。第一次启动从安装包生成模型并测试，第二次在全新编辑器进程重载和执行功能测试，第三次在中文编辑器中复核保存结果。成功后安装包、日志及数据存到 `IronRig/Saved/MeshToRig-2.0`。临时工程路径打印在控制台，便于复查。
+
+[2.0 交付与验收](../../../assets/MeshToRig-2.0/README.md) 中的示例工程可单独解压。打开启动关卡 Stage 并停止播放，在编辑器中运行仓库里的 [verify_demo.py](verify_demo.py) 复查 14 套绑定、两条序列轨道和两段已烘焙的动画。结果在示例工程 `Saved/demo_validation.json`。
+
 ## 批量复测
 
 在启用了 Mesh to Rig 的独立测试工程中，用 UE 的 **Execute Python Script** 执行 [verify_models.py](verify_models.py)。脚本从自身所在目录导入表中模型，每次在 `/Game/MeshToRigChecks_<随机编号>/` 新建 `Inputs` 和 `Rigs`，会保留输入、材质和生成的绑定。全部完成时输出日志包含 `MTRTEST MODELS PASS 14`。
 
 脚本检查关节和 IK 数量、车轮标签、正反向求解及权重。IK 和车轮使用插件的变形检查，报告写入工程的 `Saved/MeshToRig/`。Chain 和 Custom 的报告为 `no_ik_or_wheels`，脚本另外旋转一个 FK 控制器 25°，根据骨骼变换和权重检查活动区域与固定区域的顶点位移。
 
-查看 `MTRTEST STRESS SUMMARY` 和 `*_stress.json`，区分基础断言和 78 个压力姿势的结果。选中生成的 SK 资产，点击 **Mesh to Rig → 检查绑定** 可在视口定位异常。
+查看 `MTRTEST STRESS SUMMARY` 和 `*_stress.json`，核对基础断言和 78 个压力姿势的结果。固定样本会检查 1.5 基准中的输入哈希与姿势数，有警告、缺失用例、未完成检查或额外避让时不会输出通过。选中生成的 SK 资产，点击 **Mesh to Rig → 检查绑定** 可在视口定位异常。
 
 `MTRTEST ISOLATION` 记录男女模型分别抬左右手时胸腹与对侧手臂的最大位移，要求小于 0.01 cm，并确认手掌移动超过 5 cm。脚本还检查对侧腿、头顶、卷尾、工蚁踝点和锹甲非腿部区域。额外的四个 `MTRTEST FORWARD STEP PASS` 按人物实际朝向迈步，单独记录，保留原压力测试中近竖直腿朝网格 +Y 偏移的动作。
 

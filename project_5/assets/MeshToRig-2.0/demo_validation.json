@@ -1,0 +1,14 @@
+{
+  "Source": {
+    "samples": 97,
+    "ankle_drift_cm": 7.129536198552696e-05,
+    "max_displacement_cm": 24.436374890778044,
+    "loop_error_cm": 2.9327180008518627e-06
+  },
+  "Target": {
+    "samples": 97,
+    "ankle_drift_cm": 0.031010334304509665,
+    "max_displacement_cm": 34.19392105243907,
+    "loop_error_cm": 6.213173035269816e-06
+  }
+}

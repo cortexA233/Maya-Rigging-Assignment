@@ -44,6 +44,7 @@ class SkinEdits:
 
     def __init__(self, mesh):
         self.mesh = mesh
+        self.locked_only = False
         self.source, self.guides, self.mode, self.output, _ = read_setup(mesh)
         self.points, self.faces, self.rows = read_binding(mesh)
         self.topology = Topology(self.points, self.faces)
@@ -144,15 +145,22 @@ class SkinEdits:
     def bones(self):
         return set(self.guides.positions) | {"twist_" + n for n, s in self.guides.modules.items() if s.get("twist")}
 
-    def apply(self, topology):
+    def apply(self, plan):
+        topology = plan.topology
         if self.points != topology.points or self.faces != topology.faces or len(self.rows) != len(self.points):
             raise ValueError("Different topology or vertex order. No weights transferred.")
         allowed = self.bones()
         if any(not r or len(r) > 4 or set(r) - allowed or abs(sum(r.values())-1) > .0002
                or any(not isfinite(w) or w < 0 for w in r.values()) for r in self.rows):
             raise ValueError("Invalid weights or missing bones.")
+        if self.locked_only:
+            rows = twist_weights(plan.solve(), self.guides)
+            for i in self.locked:
+                rows[i] = self.rows[i]
+            return rows
         return twist_weights(list(self.rows), self.guides, self.locked, self.existing)
 
     def build(self):
         from . import generate
-        return generate(self.source, guides=self.guides, skin=self.mode, output=self.output, edits=self)
+        lods = ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem).get_lod_count(self.mesh)
+        return generate(self.source, guides=self.guides, skin=self.mode, output=self.output, edits=self, lod_count=lods)

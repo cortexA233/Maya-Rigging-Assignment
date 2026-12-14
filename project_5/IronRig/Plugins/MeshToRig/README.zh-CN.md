@@ -1,10 +1,29 @@
-# Mesh to Rig 1.9
+# Mesh to Rig 2.0
 
 [English](README.md)
 
 UE 5.8 编辑器插件。从一个无骨骼的 Static Mesh 的 LOD 0 生成独立的 Skeleton、Skeletal Mesh 和可编辑的 Control Rig Blueprint。使用引擎自带的 Geometry Script、Skeletal Mesh Editing Tools、Control Rig 和 Python。拟合与蒙皮在本机完成。
 
 插件在启动时读取 UE 编辑器语言。中文编辑器显示中文参数和提示，其他语言默认显示英文。更改编辑器语言后请重启 UE。
+
+## 2.0 · 制作流程
+
+1. 点击「打开 Mesh to Rig 面板」可停靠工具页。先在内容浏览器中选择资产。首次拟合建议用「自动识别并预览」。安装时保留完整插件目录，包括编辑器面板资产。
+2. 「批量绑定所选模型」逐个处理静态网格，默认跳过方向或模板有歧义的输入。可生成 1–8 级 LOD（含原始级）。额外级别由 UE 自动减面生成，不继承手工 LOD。每个模型的输出、警告和失败原因记录在 `Saved/MeshToRig/batch_*.json` 中。单个失败不影响后续模型。
+3. 「重建副本」使用所选 SK 的已保存引导。也可以「检查绑定 → 返回引导骨架」，调整后再重建。可保留全部权重、仅锁定顶点或重新计算。保留权重要求顶点、三角面及顺序一致。删除关节、改父级或朝向时需重新计算。新骨架、蒙皮网格和默认控制绑定存到新目录。原资产、手工改过的控制图以及原序列轨道仍保留在旧版。
+4. 「重定向动画」选择两套生成的骨骼网格，核对来源与目标。留空动画列表可以只生成两套 IK Rig 和 IK Retargeter。添加来源 AnimSequence 后会在 `/Game/MeshToRigTransfers` 生成动画副本。只按相同链名映射，需复查未匹配链、根运动、辅助骨和接触。当两者水平朝向不同时，插件在烘焙副本中按每根骨骼的父空间调整运动方向。请查看生成的动画副本，原生重定向预览不包含这一步。暂不支持竖直与水平方向互转，已有 Sequencer 轨道不会自动替换。
+
+```python
+import mesh_to_rig as mtr
+batch = mtr.batch_generate(static_meshes, lod_count=2)
+edits = mtr.SkinEdits(old_mesh)
+changes = mtr.compatibility(old_mesh, edits.guides)
+new_mesh = mtr.rebuild(old_mesh, edits.guides, preserve="locked")["mesh"]
+plan = mtr.transfer_plan(old_mesh, new_mesh)
+copies = mtr.retarget(old_mesh, new_mesh, animations)["animations"]
+```
+
+升级前关闭 UE，将旧插件目录移出插件搜索路径，再解压到工程的 `Plugins` 目录，保留工程内容。可读取 1.3 及以上版本保存的引导配置。更旧资产需从原始静态模型重新拟合。
 
 ## 1.5.1 · 版本验收
 
@@ -46,7 +65,7 @@ UE 5.8 编辑器插件。从一个无骨骼的 Static Mesh 的 LOD 0 生成独�
 1. 将整个 `MeshToRig` 文件夹复制到目标项目的 `Plugins` 下，在 Edit → Plugins 启用 Mesh to Rig，重启编辑器。IronRig 示例工程已启用。
 2. 在内容浏览器选中一个静态网格，点击顶部播放按钮右侧的 **Mesh to Rig** 下拉菜单。也可以右键静态网格选择 **Mesh to Rig**，或从 **Tools → Mesh to Rig** 打开同一菜单。在选项窗口里可以更换网格。双足、四足要求 Z 轴向上，朝向选择模型正面指向的本地轴。
 3. 选择蒙皮方式和输出目录。直接确认会生成并打开 Control Rig。勾选“先在视口调整关节”会先显示线框和可移动的关节球。按 W 移动，关闭大步长的网格吸附可以精调。用同一菜单的 **Build from Guides** 生成，或用 **Clear Guides** 放弃并恢复视角。预览在当前关卡中使用临时 Actor，UE 可能将关卡标记为已修改。切换关卡前请结束预览。
-4. 默认输出在 `/Game/AutoRigs/<名称>/`，重复生成会另建带编号的目录。将 `SK_<名称>` 拖入关卡并添加到 Sequencer，使用其默认绑定 `CR_<名称>`。选择 `root_ctrl`，每条 IK 链对应一个 `<末端名>_ik` 动画通道，1 为 IK、0 为 FK。方框是 IK 目标，菱形控制弯曲方向。反向求解将姿势写入 FK。手动切换前需自行匹配姿势。
+4. 默认输出在 `/Game/AutoRigs/<名称>/`，重复生成会另建带编号的目录。将 `SK_<名称>` 拖入关卡并添加到 Sequencer，使用其默认绑定 `CR_<名称>`。选择 `root_ctrl`，每条 IK 链对应一个 `<末端名>_ik` 动画通道，1 为 IK、0 为 FK。方框是 IK 目标，菱形控制弯曲方向。反向求解将姿势写入 FK。可用「匹配并切到 IK / FK」切换姿势，直接修改通道值需要手动匹配。
 
 ## 权重、关节轴和压力姿势
 

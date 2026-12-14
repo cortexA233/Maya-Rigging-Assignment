@@ -33,7 +33,7 @@ def editor(exe, project, phase, marker):
     log = project / (phase + ".log")
     command = [exe, str(project / "Check.uproject"), "-ExecutePythonScript=" + str(HERE / "release_ue.py"),
                "-unattended", "-nop4", "-NoSound", "-NoSplash", "-NoLiveCoding", "-NoAutoSave",
-               "-nullrhi", "-culture=en", "-stdout", "-FullStdOutLogOutput", "-abslog=" + str(log)]
+               "-nullrhi", "-culture=zh-Hans" if phase == "persist" else "-culture=en", "-stdout", "-FullStdOutLogOutput", "-abslog=" + str(log)]
     with (project / (phase + ".stdout")).open("wb") as stdout:
         result = subprocess.run(command, stdout=stdout, stderr=subprocess.STDOUT, timeout=1800)
     data = log.read_text("utf8", errors="replace")
@@ -63,6 +63,7 @@ def main():
         archive.extractall(project / "Plugins")
     log = editor(args.editor, project, "build", "MTRTEST RELEASE BUILT")
     reload_log = editor(args.editor, project, "reload", "MTRTEST RELOADED 14")
+    persistence = editor(args.editor, project, "persist", "MTRTEST PERSISTENCE PASS")
     results = json.loads((project / "results.json").read_text())
     for row in results.values():
         del row["mesh"], row["source"]
@@ -73,11 +74,12 @@ def main():
     report = dict(version=version, engine=re.search(r"MTRTEST ENGINE (.+)", log)[1],
                   zip_sha256=sha256(kit.read_bytes()).hexdigest(), models=results,
                   stress_poses=sum(r["poses"] for r in results.values()), clearance_samples=sweeps,
-                  isolation_cases=isolation, reloaded=len(results), features=json.loads((project / "features.json").read_text()))
+                  isolation_cases=isolation, reloaded=len(results), persistence_zh=True,
+                  features=json.loads((project / "features.json").read_text()))
     out = PROJECT / "Saved" / label
     out.mkdir(exist_ok=True, parents=True)
     shutil.copyfile(kit, out / kit.name)
-    (out / "Acceptance.log").write_text(log + reload_log, encoding="utf8")
+    (out / "Acceptance.log").write_text(log + reload_log + persistence, encoding="utf8")
     (out / "validation.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf8")
     print("PASS", out, report["zip_sha256"])
 

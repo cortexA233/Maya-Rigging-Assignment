@@ -15,6 +15,7 @@ TOOLBAR = "LevelEditor.LevelEditorToolBar.User"
 
 
 def populate(menu):
+    menu.add_section("Project", ui_text("Project", "工程"))
     menu.add_section("Fit", "Static Mesh")
     menu.add_section("Diagnostics", ui_text("Diagnostics", "变形诊断"))
     menu.add_section("Guides", "Guide Preview")
@@ -28,6 +29,11 @@ def populate(menu):
                                 f"import mesh_to_rig.editor as mtr; mtr.run({action!r}, {profile!r})")
         menu.add_menu_entry(section, item)
 
+    for action, en, zh in (("panel", "Open Mesh to Rig Panel", "打开 Mesh to Rig 面板"),
+                           ("batch", "Batch Selected Meshes…", "批量绑定所选模型…"),
+                           ("rebuild", "Rebuild on Copy…", "重建副本…"),
+                           ("transfer", "Retarget Animations…", "重定向动画…")):
+        entry("Project", "Project_" + action, ui_text(en, zh), ui_text(en, zh), action)
     entry("Fit", "Smart", ui_text("Suggest and Review…", "自动识别并预览…"),
           ui_text("Estimate the body type, axis and extra guides from geometry.", "根据几何结构估算模板、方向及附加关节。"),
           "fit", "Smart")

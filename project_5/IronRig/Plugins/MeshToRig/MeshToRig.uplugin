@@ -1,7 +1,7 @@
 {
   "FileVersion": 3,
-  "Version": 11,
-  "VersionName": "1.9",
+  "Version": 12,
+  "VersionName": "2.0",
   "FriendlyName": "Mesh to Rig",
   "Description": "Fit guides, bind a Static Mesh and generate a native Control Rig in the editor.",
   "Category": "Animation",
@@ -12,6 +12,9 @@
     { "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": ["Editor"] },
     { "Name": "GeometryScripting", "Enabled": true, "TargetAllowList": ["Editor"] },
     { "Name": "SkeletalMeshModelingTools", "Enabled": true, "TargetAllowList": ["Editor"] },
+    { "Name": "IKRig", "Enabled": true, "TargetAllowList": ["Editor"] },
+    { "Name": "SequencerScripting", "Enabled": true, "TargetAllowList": ["Editor"] },
+    { "Name": "LevelSequenceEditor", "Enabled": true, "TargetAllowList": ["Editor"] },
     { "Name": "ControlRig", "Enabled": true }
   ]
 }

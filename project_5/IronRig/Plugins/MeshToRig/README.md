@@ -1,8 +1,27 @@
-# Mesh to Rig 1.9
+# Mesh to Rig 2.0
 
 [简体中文](README.zh-CN.md)
 
 Mesh to Rig is an Unreal Engine 5.8 editor plugin. It fits joints to an unrigged Static Mesh at LOD 0, calculates skin weights and creates a Skeleton, a Skeletal Mesh and an editable Control Rig Blueprint. It runs locally using the engine's built-in Geometry Script, Skeletal Mesh Editing Tools, Control Rig and Python plugins.
+
+## 2.0 · Production workflow
+
+1. **Open Mesh to Rig Panel** opens a dockable tab with the same actions as the menu. Select the input assets in the Content Browser. Use **Suggest and Review** for a first fit. Keep the entire plugin folder, including the editor widget asset.
+2. **Batch Selected Meshes** analyzes each Static Mesh independently. Ambiguous suggestions stay pending by default. Choose 1–8 LODs including the original. Extra LODs use UE skeletal reduction, not imported custom LODs. The report in `Saved/MeshToRig/batch_*.json` lists outputs and failures. An error on one mesh does not stop the others.
+3. **Rebuild on Copy** reads the selected generated SK. Use its saved setup, or open **Inspect Binding → Return to Guides**, move the guides, then rebuild. Choose all previous weights, only locked vertices, or a fresh solve. Reusing weights requires identical vertex and triangle order. Removing a bone, reparenting a joint or changing the facing requires fresh weights. A new folder contains the new skeleton, mesh and default rig. Source assets, hand-edited rig graphs and existing Sequencer bindings stay on the old version.
+4. **Retarget Animations** takes two generated meshes. Check the source and target fields. With no clips it creates editable IK Rigs and an IK Retargeter. Add source AnimSequences to bake copies under `/Game/MeshToRigTransfers`. Exact chain names are mapped. Review unmatched chains, root motion, twist helpers and contacts. For different horizontal facing axes, the plugin reorients the baked motion in each joint’s parent frame. Inspect the generated copies. The native retarget preview alone does not include this extra adjustment. Vertical-to-horizontal conversion and automatic replacement of existing sequence tracks are outside this workflow.
+
+```python
+import mesh_to_rig as mtr
+batch = mtr.batch_generate(static_meshes, lod_count=2)
+edits = mtr.SkinEdits(old_mesh)
+changes = mtr.compatibility(old_mesh, edits.guides)
+new_mesh = mtr.rebuild(old_mesh, edits.guides, preserve="locked")["mesh"]
+plan = mtr.transfer_plan(old_mesh, new_mesh)
+copies = mtr.retarget(old_mesh, new_mesh, animations)["animations"]
+```
+
+Install into the project's `Plugins` folder with the editor closed. Remove the previous **plugin folder only** from the search path before installing. Keep existing project content. Setups from 1.3 onward remain readable. Older rigs require a fresh fit from their original Static Mesh.
 
 ## 1.5.1 · Release checks
 
@@ -65,7 +84,7 @@ The Inspector samples IK lifts, crouches, head turns, wheel roll with steering, 
 
 By default, the assets appear under `/Game/AutoRigs/<name>/`. Each subsequent run creates a numbered folder. Drag `SK_<name>` into your level, add it to Sequencer and use its default rig, `CR_<name>`.
 
-Select `root_ctrl` to access each limb's `<end_joint>_ik` channel. Set it to 1 for IK or 0 for FK. Boxes are IK targets. Diamonds set the bend direction. Backwards Solve writes the pose to FK controls. Match the poses before switching manually.
+Select `root_ctrl` to access each limb's `<end_joint>_ik` channel. Set it to 1 for IK or 0 for FK. Boxes are IK targets. Diamonds set the bend direction. Backwards Solve writes the pose to FK controls. Use **Match to IK/FK** or align the poses before editing the channel directly.
 
 ## Choose a profile
 

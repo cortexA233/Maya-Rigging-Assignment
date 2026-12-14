@@ -11,6 +11,8 @@ from .stress import stress_test, store_setup
 from .motion import audit_sequence, jump_to_issue
 from .weight_edit import SkinEdits, LOCKS
 from .discovery import fit_extensions, fit_smart, recommend
+from .workflow import batch_generate, build_lods, compatibility, rebuild
+from .transfer import retarget, transfer_plan
 from .posing import lock_goal, match_limb, switch_space
 from .guides import Guides, Surface, bounds, midpoint
 from .profiles import PROFILES, register_profile
@@ -33,7 +35,7 @@ def _fit(points, triangles, profile, facing, segments):
 
 
 def generate(source, profile="Biped", facing="+X", segments=8, skin="Auto", guides=None,
-             output="/Game/AutoRigs", *, edits=None):
+             output="/Game/AutoRigs", *, edits=None, lod_count=1):
     """Build new assets. Optional guides use source-mesh coordinates in centimeters."""
     if skin not in {"Auto", "Smooth", "Rigid"}:
         raise ValueError("Choose Auto, Smooth or Rigid skinning.")
@@ -74,6 +76,7 @@ def generate(source, profile="Biped", facing="+X", segments=8, skin="Auto", guid
         rig = RigBuilder(mesh, paths[2], span).build(guides, poles, ground, plan)
         mesh.set_editor_property("default_animating_rig", rig)
         store_setup(mesh, source, guides, skin, output)
+        build_lods(mesh, lod_count)
         for item in (skeleton, mesh, rig):
             if not library.save_loaded_asset(item, False):
                 raise RuntimeError(f"Could not save {item.get_path_name()}")

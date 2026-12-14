@@ -412,7 +412,13 @@ def selected_mesh():
 def run(action, profile=None):
     global motion_report, issue_index
     try:
-        if action == "samples":
+        if action == "panel":
+            from .panel import open_panel
+            open_panel()
+        elif action in ("batch", "rebuild", "transfer"):
+            from .jobs import run as run_job
+            run_job(action)
+        elif action == "samples":
             from .samples import create_samples
             assets = create_samples()
             ue.EditorAssetLibrary.sync_browser_to_objects([a.get_path_name() for a in assets.values()])

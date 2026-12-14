@@ -135,7 +135,7 @@ def bind_weights(mesh, guides, mode, edits=None):
     count = skin.get_num_vertices()
     plan = SkinPlan(Topology(*skin_geometry(mesh, count)), guides, mode)
     from .weight_edit import twist_weights
-    rows = edits.apply(plan.topology) if edits else twist_weights(plan.solve(), guides)
+    rows = edits.apply(plan) if edits else twist_weights(plan.solve(), guides)
     for index, influences in enumerate(rows):
         if not skin.set_vertex_weights(index, influences, True):
             raise RuntimeError(f"Could not bind vertex {index}.")
