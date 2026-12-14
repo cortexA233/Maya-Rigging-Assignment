@@ -4,6 +4,7 @@ from collections import defaultdict
 from heapq import heappop, heappush
 from math import dist, floor
 
+from .apose import contour_weights
 from .guides import bounds, midpoint
 from .topology import Topology
 
@@ -444,6 +445,12 @@ class SkinPlan:
         parts = self.topology.parts
         if self.mode == "Rigid" and len(parts) == 1 and not self.guides.part_owners:
             raise ValueError("Rigid needs separate parts. Use Smooth for a connected surface.")
+        if (len(parts) == 1 and not self.rules and not self.guides.part_owners
+                and len(self.shoulders) == len(self.leg_bounds) == 2):
+            rows = contour_weights(self.topology, self.guides)
+            if rows is not None:
+                self.weights = rows
+                return rows
         keys = [p.key for p in parts]
         if any(keys.count(key) != 1 for key in self.guides.part_owners):
             raise ValueError("An assigned mesh part is missing or ambiguous. Reassign parts on this mesh.")

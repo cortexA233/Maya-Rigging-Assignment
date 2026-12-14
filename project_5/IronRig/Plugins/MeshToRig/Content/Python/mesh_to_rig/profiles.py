@@ -4,6 +4,7 @@ import json
 from copy import deepcopy
 from math import dist, isfinite
 
+from .apose import sloping_arms
 from .guides import Guides, bounds, midpoint
 from .topology import Topology
 
@@ -155,12 +156,20 @@ def biped(surface, segments):
         shoulder = surface.snap(shoulder, height * 0.095)
         arms[side] = shoulder, elbow, wrist
 
+    # A low wrist makes horizontal reach a poor proxy for upper-arm length.
+    sloping = None
+    if all(hand[2] < height_at(.68) for _, _, hand in arms.values()):
+        sloping = sloping_arms(surface)
+        if sloping:
+            arms = sloping
     joint_height = (arms["_l"][0][2] + arms["_r"][0][2]) * 0.5
     hips = [p for p in surface.spheres if height_at(0.39) < p[2] < height_at(0.58)
             and 0.015 * height < abs(p[1] - mid) < 0.16 * height]
     pelvis_pos = midpoint(*hips) if len(hips) == 2 else torso(0.50)
     neck_pos = surface.snap((arms["_l"][0][0], mid, joint_height + 0.035 * height), height * 0.05)
     head_pos = surface.snap(torso(0.875), height * 0.08)
+    if sloping:
+        neck_pos, head_pos = torso(.84), torso(.91)
     if head_pos[2] <= neck_pos[2] + height * 0.02:
         head_pos = torso(0.91)
 
@@ -170,7 +179,7 @@ def biped(surface, segments):
     chest = guides.joint("spine_02", waist, interpolate(pelvis_pos, neck_pos, 0.58))
     neck = guides.joint("neck_01", chest, neck_pos)
     guides.joint("head", neck, head_pos)
-    legs(surface, guides, pelvis, "", surface.section(2, height_at(0.105)),
+    legs(surface, guides, pelvis, "", surface.section(2, height_at(.06 if sloping else .105)),
          surface.section(2, height_at(0.28)), pelvis_pos[2], 1)
     for side, (shoulder, elbow, wrist) in arms.items():
         upper = guides.joint("upperarm" + side, chest, shoulder)

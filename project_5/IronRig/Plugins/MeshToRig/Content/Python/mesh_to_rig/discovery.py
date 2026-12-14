@@ -6,21 +6,7 @@ from math import dist
 from .binding import read_mesh
 from .guides import FRAMES, Guides, Surface, bounds, midpoint
 from .profiles import PROFILES, center
-from .topology import Topology
-
-
-def groups(topology, ids):
-    unseen = set(ids)
-    while unseen:
-        pending, group = [unseen.pop()], []
-        while pending:
-            i = pending.pop()
-            group.append(i)
-            for j in topology.neighbors[i]:
-                if j in unseen:
-                    pending.append(j)
-                    unseen.remove(j)
-        yield group
+from .topology import Topology, groups
 
 
 def mechanical(topology, axis):

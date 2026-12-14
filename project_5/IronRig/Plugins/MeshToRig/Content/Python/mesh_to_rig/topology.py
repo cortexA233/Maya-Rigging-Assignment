@@ -5,6 +5,20 @@ from hashlib import sha256
 from math import dist
 
 
+def groups(topology, ids):
+    unseen = set(ids)
+    while unseen:
+        pending, group = [unseen.pop()], []
+        while pending:
+            i = pending.pop()
+            group.append(i)
+            for j in topology.neighbors[i]:
+                if j in unseen:
+                    pending.append(j)
+                    unseen.remove(j)
+        yield group
+
+
 @dataclass
 class Part:
     key: str

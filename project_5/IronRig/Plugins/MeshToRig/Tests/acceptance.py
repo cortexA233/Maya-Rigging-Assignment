@@ -21,6 +21,8 @@ def run():
         assert mesh.get_editor_property("default_animating_rig") == blueprint
         assert blueprint.create_control_rig().execute("Forwards Solve")
         ue.log(f"MTRTEST BIPED PASS {len(guides.positions) + 1} bones")
+    if ue.EditorAssetLibrary.does_asset_exist("/Game/APose/SM_APose"):
+        runpy.run_path(str(here / "apose.py"))["run"](ue.load_asset("/Game/APose/SM_APose"))
     ue.log("MTRTEST ACCEPTANCE PASS")
 
 
