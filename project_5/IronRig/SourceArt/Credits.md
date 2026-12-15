@@ -1,5 +1,22 @@
-# 示例模型
+# Model credits and licenses
 
-- **Iron** 使用本课程工程中的机器人模型。原始静态网格为 [SM_Iron.fbx](SM_Iron.fbx)。
-- **Fox** 取自 [Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox)。PixelMannen 建模（[CC0](https://creativecommons.org/publicdomain/zero/1.0/)），tomkranis 制作原版绑定与动画，@AsoboStudio 和 @scurest 转换为 glTF（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。[静态输入](TestModels/Fox_Khronos/Fox_Static.glb) 已移除原骨架、权重和动画，缩放至原来的 0.01 倍。作业中的绑定由 Mesh to Rig 生成。[许可](TestModels/Fox_Khronos/LICENSE.md) · [原始署名](TestModels/Fox_Khronos/metadata.json)
-- **A-Pose Male Character** 来自 [Mint](https://mint.gg/free-3d-models/a-pose-male-character)，[CC0](https://creativecommons.org/publicdomain/zero/1.0/)。[原始模型与导入说明](APose/README.md)
+## Iron
+
+The robot comes from the Iron character project for this course. [Original static mesh (FBX)](SM_Iron.fbx)
+
+## Fox
+
+The source model comes from the [Khronos glTF Sample Assets collection](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox).
+
+- **PixelMannen** created the model and released it under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- **tomkranis** created the original rig and animation. **@AsoboStudio** and **@scurest** converted the asset to glTF. These contributions are credited under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+The [static input mesh](TestModels/Fox_Khronos/Fox_Static.glb) is scaled to 1% of the original size. The original skeleton, skin weights and animation were removed before import. Mesh to Rig generated the rig shown in this project.
+
+[License information](TestModels/Fox_Khronos/LICENSE.md) · [Original attribution metadata](TestModels/Fox_Khronos/metadata.json)
+
+## A-Pose Male Character
+
+[Mint](https://mint.gg/free-3d-models/a-pose-male-character) lists this model under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The practice level uses the unrigged static mesh.
+
+[Source model (GLB)](APose/A_Pose_Male.glb) · [Import notes and joint placement walkthrough](APose/README.md)
